@@ -1,3 +1,4 @@
+import { setupDiagnosis } from "./diagnosis.mjs";
 import { microphoneScope } from "./waveform.mjs";
 import { state, getFiles, libraryIds } from "./storage.mjs";
 import { ForegroundSession } from "./foreground.mjs";
@@ -83,6 +84,7 @@ function render(value) {
 setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
 function showError(error) {
+    diagnosis.event("error", {name:error.name, message:error.message});
     active = false;
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
@@ -90,20 +92,27 @@ function showError(error) {
     status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
 }
 const scope = microphoneScope(el("scopeToggle"), el("scopePanel"), el("scopeCanvas"), el("scopeLabel"));
+const diagnosis = setupDiagnosis({
+    toggle:el("recordDiagnosis"), download:el("exportDiagnosis"), label:el("recordStatus"),
+    context:() => ({libraries:[...libraries], baseVersion:heldVersion, active,
+        settings:{gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity}})
+});
 const session = new ForegroundSession({
     readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
     async start(signal) {
-        signal.addEventListener("abort", () => { scope.reset(); active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
+        signal.addEventListener("abort", () => { diagnosis.event("capture-stop"); scope.reset(); active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
         status("正在连接麦克风…");
         el("toggle").textContent = "停止识别";
         active = true; wake(); styleCaptions();
         if (!libraries.length) throw Error("请至少启用一个识别库");
+        diagnosis.event("capture-start", {libraries:[...libraries], baseVersion:heldVersion,
+            gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
         await capture(files, libraries, signal, value => {
             render(value);
             status(value?.track ? value.library + " · 音轨 " + value.track : "正在识别…");
         }, error => { session.update(false, false); showError(error); }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
-        }, prefs, scope.samples);
+        }, prefs, (pcm, channels) => { scope.samples(pcm, channels); diagnosis.samples(pcm, channels); }, diagnosis);
     }
 });
 async function sync() {

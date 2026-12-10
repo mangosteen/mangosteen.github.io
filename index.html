@@ -37,5 +37,9 @@
 <button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button>
 <div id="scopePanel" hidden><h2>麦克风输入波形</h2>
 <canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
-<output id="scopeLabel" aria-live="off"></output></div>
+<output id="scopeLabel" aria-live="off"></output>
+<p>记录输入电平和匹配日志，最长 2 分钟。仅保存在本机，不含录音。开始新记录会替换上一次。</p>
+<button id="recordDiagnosis" disabled>开始记录诊断</button>
+<button id="exportDiagnosis" disabled>下载诊断 JSON</button>
+<output id="recordStatus" aria-live="polite"></output></div>
 </section></main><script type="module" src="./app.mjs"></script></html>
