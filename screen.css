@@ -15,3 +15,4 @@ a{color:#b1d9fa}
 #subtitle{font-size:1em}#previous,#next{opacity:.55;font-size:.65em}#source{font-size:.7em}
 #diagnostics{max-height:18rem;overflow:auto;white-space:pre-wrap}
 nav{transition:opacity .25s}.watching nav:not(:focus-within){opacity:.18}
+#scopeCanvas{display:block;width:100%;height:6rem;border:1px solid #48504a;background:#090b0a}

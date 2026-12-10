@@ -1,3 +1,4 @@
+import { microphoneScope } from "./waveform.mjs";
 import { state, getFiles, libraryIds } from "./storage.mjs";
 import { ForegroundSession } from "./foreground.mjs";
 import { currentLines } from "./timeline.mjs";
@@ -88,10 +89,11 @@ function showError(error) {
     el("toggle").textContent = "点按恢复";
     status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
 }
+const scope = microphoneScope(el("scopeToggle"), el("scopePanel"), el("scopeCanvas"), el("scopeLabel"));
 const session = new ForegroundSession({
     readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
     async start(signal) {
-        signal.addEventListener("abort", () => { active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
+        signal.addEventListener("abort", () => { scope.reset(); active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
         status("正在连接麦克风…");
         el("toggle").textContent = "停止识别";
         active = true; wake(); styleCaptions();
@@ -101,7 +103,7 @@ const session = new ForegroundSession({
             status(value?.track ? value.library + " · 音轨 " + value.track : "正在识别…");
         }, error => { session.update(false, false); showError(error); }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
-        }, prefs);
+        }, prefs, scope.samples);
     }
 });
 async function sync() {

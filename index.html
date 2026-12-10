@@ -33,4 +33,9 @@
 <button id="removePolice" hidden>卸载警用包</button></div>
 <label id="usePoliceLabel" hidden><input type="checkbox" id="usePolice">识别警用电台</label>
 <output id="policeStatus"></output>
+</section><section>
+<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button>
+<div id="scopePanel" hidden><h2>麦克风输入波形</h2>
+<canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
+<output id="scopeLabel" aria-live="off"></output></div>
 </section></main><script type="module" src="./app.mjs"></script></html>

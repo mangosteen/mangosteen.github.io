@@ -1,5 +1,5 @@
 import { openEngine } from "./engine-client.mjs";
-export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings) {
+export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples) {
     const ctx = new AudioContext();
     let stream, worker, node;
     function close() {
@@ -39,6 +39,8 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             reset = false;
         }
         node.port.onmessage = ({data}) => {
+            if (signal.aborted) return;
+            onSamples(data.pcm, channels);
             onBacklog(pending.length >= 2);
             if (pending.length >= 10) { pending = []; reset = true; onResult(null); }
             pending.push(data);
