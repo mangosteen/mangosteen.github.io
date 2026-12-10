@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#121413"><title>游戏电台字幕</title>
+<script>
+if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
+    const measurementId = "G-KHYK6GVMPN";
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    gtag("js", new Date());
+    gtag("config", measurementId, {allow_google_signals:false, allow_ad_personalization_signals:false});
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.src = "https://www.googletagmanager.com/gtag/js?id=" + measurementId;
+    document.head.append(tag);
+}
+</script>
 <link rel="stylesheet" href="./screen.css"><main>
 <header><h1>游戏电台字幕</h1><span id="offline">检查离线资源…</span></header>
 <section class="display" aria-label="实时字幕"><small id="status" role="status">检查基础包…</small>
