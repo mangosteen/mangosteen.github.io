@@ -1,3 +1,4 @@
+import { InputGain } from "./input-gain.mjs";
 import { PcmQueue } from "./pcm-queue.mjs";
 import { openEngine } from "./engine-client.mjs";
 export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis) {
@@ -30,12 +31,15 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
         source.connect(node).connect(ctx.destination);
         let busy = false;
+        const inputGain = new InputGain(ctx.sampleRate, channels, settings.gain);
+        let displayedProgramme = "";
         const pending = new PcmQueue(period);
         function send() {
             if (busy || !pending.length) return;
             busy = true;
             const {pcm, time, match, reset} = pending.shift();
-            worker.postMessage({type:"pcm", pcm, channels, time, match, reset, debug:settings.debug || diagnosis.recording}, [pcm.buffer]);
+            const boost = inputGain.apply(pcm);
+            worker.postMessage({type:"pcm", displayedProgramme, boost, pcm, channels, time, match, reset, debug:settings.debug || diagnosis.recording}, [pcm.buffer]);
         }
         node.port.onmessage = ({data}) => {
             if (signal.aborted) return;
@@ -54,9 +58,10 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             if (data.result && diagnosis.recording) {
                 const {library, track, state, stage, position, matchMs, log} = data.result;
                 diagnosis.event("match", {audioTime:data.time, sampleRate:ctx.sampleRate, channels, period,
-                    queuedBlocks:pending.length, library, track, state, stage, position, matchMs,
+                    inputBoostDb:20 * Math.log10(data.boost), queuedBlocks:pending.length, library, track, state, stage, position, matchMs,
                     log:log?.slice(0, 4096), logTruncated:(log?.length || 0) > 4096});
             }
+            if (data.result?.track && !pending.resetPending) displayedProgramme = data.result.library + "/" + data.result.track;
             if (data.result && !pending.resetPending) onResult({...data.result, sampleRate:ctx.sampleRate, channels,
                 stamp:performance.now() - Math.max(0, ctx.currentTime - data.time) * 1000});
             send();

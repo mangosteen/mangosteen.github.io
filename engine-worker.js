@@ -30,8 +30,10 @@ self.onmessage = async ({data}) => {
             engine.HEAPF32.set(pcm, pcmPointer / 4);
             session.push(pcmPointer, pcm.length / data.channels);
             const result = data.match ? session.step(data.time) : null;
+            if (result?.track && data.displayedProgramme !== result.library + "/" + result.track)
+                result.cues = session.programmeCues();
             if (result && data.debug) result.log = session.diagnostics();
-            postMessage({type: "processed", result, time:data.time});
+            postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
     } catch (error) { postMessage({type: "error", message: String(error)}); }
 };

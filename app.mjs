@@ -2,10 +2,10 @@ import { setupDiagnosis } from "./diagnosis.mjs";
 import { microphoneScope } from "./waveform.mjs";
 import { state, getFiles, libraryIds } from "./storage.mjs";
 import { ForegroundSession } from "./foreground.mjs";
-import { currentLines } from "./timeline.mjs";
+import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "3bc5d4b1b5";
+const appVersion = "608a41871d";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -77,11 +77,11 @@ function paint() {
     el("next").textContent = caption(lines.next);
 }
 function render(value) {
-    result = value;
+    result = active ? playbackAfterMatch(result, value) : null;
     paint();
-    if (prefs.debug && result) el("diagnostics").textContent =
-        result.sampleRate + " Hz · " + result.channels + " 声道 · " + result.matchMs.toFixed(1) +
-        " ms · 命中阶段 " + result.stage + "\n" + (result.log || "");
+    if (prefs.debug && value) el("diagnostics").textContent =
+        value.sampleRate + " Hz · " + value.channels + " 声道 · " + value.matchMs.toFixed(1) +
+        " ms · 命中阶段 " + value.stage + "\n" + (value.log || "");
 }
 setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
@@ -111,7 +111,7 @@ const session = new ForegroundSession({
             gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
         await capture(files, libraries, signal, value => {
             render(value);
-            status(value?.track ? value.library + " · 音轨 " + value.track : "正在识别…");
+            status(result?.track ? result.library + " · 音轨 " + result.track + (value?.track ? "" : " · 字幕续播") : "正在识别…");
         }, error => { session.update(false, false); showError(error); }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
         }, prefs, (pcm, channels) => { scope.samples(pcm, channels); diagnosis.samples(pcm, channels); }, diagnosis);
