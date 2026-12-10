@@ -12,6 +12,12 @@ if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
     tag.async = true;
     tag.src = "https://www.googletagmanager.com/gtag/js?id=" + measurementId;
     document.head.append(tag);
+
+    window._hmt = window._hmt || [];
+    const baiduTag = document.createElement("script");
+    baiduTag.async = true;
+    baiduTag.src = "https://hm.baidu.com/hm.js?c1a8960bbc0a7ae69ad1737f920d9e54";
+    document.head.append(baiduTag);
 }
 </script>
 <link rel="stylesheet" href="./screen.css"><main>
