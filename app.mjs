@@ -5,6 +5,8 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
+const appVersion = "3bc5d4b1b5";
+el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
 let files, active = false, result, shellReady = false;
@@ -94,7 +96,7 @@ function showError(error) {
 const scope = microphoneScope(el("scopeToggle"), el("scopePanel"), el("scopeCanvas"), el("scopeLabel"));
 const diagnosis = setupDiagnosis({
     toggle:el("recordDiagnosis"), download:el("exportDiagnosis"), label:el("recordStatus"),
-    context:() => ({libraries:[...libraries], baseVersion:heldVersion, active,
+    context:() => ({appVersion, libraries:[...libraries], baseVersion:heldVersion, active,
         settings:{gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity}})
 });
 const session = new ForegroundSession({
