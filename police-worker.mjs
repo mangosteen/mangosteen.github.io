@@ -1,0 +1,126 @@
+import { digest } from "./install.mjs";
+import { state, getFiles, libraryIds } from "./storage.mjs";
+import { zipEntries } from "./zip.mjs";
+import { fetchRange } from "./range.mjs";
+import { openEngine } from "./engine-client.mjs";
+let busy = false, controller;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function yieldToAudio() {
+    while (busy) { controller.signal.throwIfAborted(); await sleep(100); }
+    controller.signal.throwIfAborted();
+}
+async function download(root, manifest) {
+    const handle = await root.getFileHandle(manifest.version + ".zip", {create:true});
+    const disk = await handle.createSyncAccessHandle();
+    const saved = await state("ranges-" + manifest.version) || [];
+    try {
+        for (let offset = 0, index = 0; offset < manifest.zipSize; offset += manifest.chunkSize, index++) {
+            await yieldToAudio();
+            const size = Math.min(manifest.chunkSize, manifest.zipSize - offset);
+            const data = new Uint8Array(size);
+            const expected = manifest.ranges[index];
+            if (!expected) throw Error("警用包分段清单不完整");
+            if (disk.read(data, {at:offset}) !== size || await digest(data) !== expected) {
+                const bytes = await fetchRange(manifest.url, offset, offset + size - 1,
+                    manifest.zipSize, controller.signal);
+                if (await digest(bytes) !== expected) throw Error("警用下载分段校验失败，请重试");
+                if (disk.write(bytes, {at:offset}) !== size) throw Error("下载写入失败");
+                disk.flush();
+                saved[index] = true;
+                await state("ranges-" + manifest.version, saved);
+            }
+            postMessage({status:"下载 " + Math.floor((offset + size) / manifest.zipSize * 100) + "%"});
+        }
+        disk.truncate(manifest.zipSize);
+    } finally { disk.close(); }
+    return handle.getFile();
+}
+async function unpack(root, archive, manifest) {
+    const entries = await zipEntries(archive);
+    for (const file of manifest.files) {
+        const name = file.path.split("/")[1];
+        const entry = entries.get(name);
+        if (!entry || entry.size !== file.size) throw Error("警用包版本或文件不匹配：" + name);
+        const disk = await (await root.getFileHandle(file.sha256, {create:true})).createSyncAccessHandle();
+        let reader;
+        try {
+            postMessage({status:"校验 " + name});
+            reader = (await entry.stream()).getReader();
+            let offset = 0, filled = 0;
+            const block = new Uint8Array(manifest.chunkSize);
+            const existing = new Uint8Array(manifest.chunkSize);
+            while (true) {
+                await yieldToAudio();
+                const {value, done} = await reader.read();
+                if (done) break;
+                if (offset + filled + value.length > file.size) throw Error("ZIP 展开长度异常");
+                let cursor = 0;
+                while (cursor < value.length) {
+                    const count = Math.min(block.length - filled, value.length - cursor);
+                    block.set(value.subarray(cursor, cursor + count), filled);
+                    filled += count; cursor += count;
+                    if (filled === block.length || offset + filled === file.size) {
+                        const bytes = block.subarray(0, filled);
+                        if (await digest(bytes) !== file.blocks[offset / manifest.chunkSize])
+                            throw Error("ZIP 内容校验失败：" + name);
+                        const old = existing.subarray(0, filled);
+                        if (disk.read(old, {at:offset}) !== filled ||
+                            await digest(old) !== file.blocks[offset / manifest.chunkSize]) {
+                            if (disk.write(bytes, {at:offset}) !== filled) throw Error("导入写入失败");
+                        }
+                        offset += filled; filled = 0;
+                    }
+                }
+            }
+            if (offset !== file.size) throw Error("ZIP 文件不完整：" + name);
+            if (disk.getSize() !== offset) disk.truncate(offset);
+            disk.flush();
+        } finally { await reader?.cancel(); disk.close(); }
+    }
+}
+self.onmessage = async ({data}) => {
+    if ("busy" in data) { busy = data.busy; return; }
+    if (data.pause) { controller?.abort(); return; }
+    if (controller) return;
+    controller = new AbortController();
+    try {
+        await navigator.locks.request("install-police", {ifAvailable:true}, async lock => {
+            if (!lock) throw Error("另一个页面正在管理警用包");
+            const manifest = await (await fetch("./police.json")).json();
+            const root = await navigator.storage.getDirectory();
+            if (data.remove) {
+                await state("police", null);
+                for (const name of [...manifest.files.map(f => f.sha256), manifest.version + ".zip"])
+                    try { await root.removeEntry(name); } catch (e) { if (e.name !== "NotFoundError") throw e; }
+                await state("ranges-" + manifest.version, []);
+                return;
+            }
+            const targets = manifest.files.map(f => [f.sha256, f.size]);
+            if (!data.file) targets.push([manifest.version + ".zip", manifest.zipSize]);
+            let remaining = 0;
+            for (const [name, size] of targets) {
+                let existing = 0;
+                try { existing = (await (await root.getFileHandle(name)).getFile()).size; }
+                catch (e) { if (e.name !== "NotFoundError") throw e; }
+                remaining += Math.max(0, size - existing);
+            }
+            const estimate = await navigator.storage.estimate();
+            if (estimate.quota != null && estimate.usage != null && remaining > estimate.quota - estimate.usage)
+                throw Error("存储空间不足，请释放空间或从本地 ZIP 导入");
+            const zip = data.file || await download(root, manifest);
+            await unpack(root, zip, manifest);
+            const base = await state("base");
+            const files = {...await getFiles(base), ...await getFiles(manifest)};
+            const worker = await openEngine(files, 11025, 1, [...libraryIds,"police"], controller.signal);
+            worker.terminate();
+            await yieldToAudio();
+            await state("police", manifest);
+            try { await root.removeEntry(manifest.version + ".zip"); }
+            catch (e) { if (e.name !== "NotFoundError") throw e; }
+            await state("ranges-" + manifest.version, []);
+        });
+        postMessage({done:true});
+    } catch (e) {
+        postMessage({error:controller.signal.aborted ? "已暂停" : String(e)});
+    } finally { controller = null; }
+};

@@ -1,0 +1,297 @@
+import { state, getFiles, libraryIds } from "./storage.mjs";
+import { ForegroundSession } from "./foreground.mjs";
+import { currentLines } from "./timeline.mjs";
+import { capture } from "./capture.mjs";
+const el = id => document.getElementById(id);
+const status = text => el("status").textContent = text;
+let libraries = libraryIds, policeWorker, audioBusy = false;
+let files, active = false, result, shellReady = false;
+let wakeTimer, scrollTimer;
+const display = document.querySelector(".display");
+function wake() {
+    document.body.classList.remove("watching");
+    clearTimeout(wakeTimer);
+    if (active) wakeTimer = setTimeout(() => document.body.classList.add("watching"), 4500);
+}
+for (const event of ["pointerdown","keydown","focusin"]) document.addEventListener(event,wake);
+display.addEventListener("scroll", () => {
+    clearTimeout(scrollTimer);
+    if (active) scrollTimer = setTimeout(() => {
+        const current = el("subtitle");
+        display.scrollTo({top:display.scrollTop + current.getBoundingClientRect().top -
+            display.getBoundingClientRect().top - (display.clientHeight - current.offsetHeight) / 2,
+            behavior:"smooth"});
+    }, 3000);
+});
+const enabled = () => localStorage.getItem("recognition") !== "off" &&
+    localStorage.getItem("micDenied") !== "yes";
+el("language").value = localStorage.getItem("language") || "both";
+const prefs = {};
+const controls = [...document.querySelectorAll("#settings input, #settings select")];
+function readControl(input) {
+    if (input.type === "checkbox") return input.checked;
+    if (input.type === "color" || input.id === "vertical") return input.value;
+    return Number(input.value);
+}
+for (const input of controls) {
+    const saved = localStorage.getItem("pref-" + input.id);
+    if (saved !== null) {
+        if (input.type === "checkbox") input.checked = saved === "true";
+        else input.value = saved;
+    }
+    prefs[input.id] = readControl(input);
+    input.onchange = async () => {
+        if (!input.reportValidity()) return;
+        prefs[input.id] = readControl(input);
+        localStorage.setItem("pref-" + input.id, prefs[input.id]);
+        styleCaptions(); paint();
+        if (["radio","music","npc","debug","sensitivity","mic","gain","silence"].includes(input.id)) {
+            await session.update(false,false); await refresh();
+        }
+    };
+}
+function styleCaptions() {
+    const lines = el("lines");
+    lines.style.fontSize = prefs.font + "px";
+    lines.style.color = prefs.color;
+    document.querySelector(".display").style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
+    el("status").hidden = active && !prefs.showStatus;
+    lines.style.marginInline = prefs.margin + "%";
+    lines.style.alignSelf = prefs.vertical;
+    lines.style.textShadow = prefs.outline ? "1px 1px 2px black, -1px -1px 2px black" : "";
+    el("diagnostics").hidden = !prefs.debug;
+}
+styleCaptions();
+function paint() {
+    const lines = currentLines(result?.cues || [], result?.position || 0,
+        result ? Math.max(0, (performance.now() - result.stamp) / 1000) : 0, prefs.offset);
+    const lang = el("language").value;
+    const caption = cue => (lang === "src" ? cue?.src : cue?.zh) || "";
+    el("previous").textContent = caption(lines.previous);
+    el("subtitle").textContent = caption(lines.current);
+    el("source").textContent = lang === "both" ? lines.current?.src || "" : "";
+    el("next").textContent = caption(lines.next);
+}
+function render(value) {
+    result = value;
+    paint();
+    if (prefs.debug && result) el("diagnostics").textContent =
+        result.sampleRate + " Hz · " + result.channels + " 声道 · " + result.matchMs.toFixed(1) +
+        " ms · 命中阶段 " + result.stage + "\n" + (result.log || "");
+}
+setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
+el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
+function showError(error) {
+    active = false;
+    if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
+    render(null);
+    el("toggle").textContent = "点按恢复";
+    status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
+}
+const session = new ForegroundSession({
+    readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
+    async start(signal) {
+        signal.addEventListener("abort", () => { active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
+        status("正在连接麦克风…");
+        el("toggle").textContent = "停止识别";
+        active = true; wake(); styleCaptions();
+        if (!libraries.length) throw Error("请至少启用一个识别库");
+        await capture(files, libraries, signal, value => {
+            render(value);
+            status(value?.track ? value.library + " · 音轨 " + value.track : "正在识别…");
+        }, error => { session.update(false, false); showError(error); }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
+            if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
+        }, prefs);
+    }
+});
+async function sync() {
+    try { await session.update(Boolean(files), document.visibilityState === "visible"); }
+    catch (error) { showError(error); }
+}
+el("toggle").onclick = async () => {
+    if (active) {
+        await session.enable(false);
+        status("识别已停止"); el("toggle").textContent = "开始识别";
+    } else {
+        localStorage.removeItem("micDenied");
+        localStorage.setItem("recognition", "on");
+        await sync();
+    }
+};
+document.addEventListener("visibilitychange", sync);
+window.addEventListener("pagehide", () => session.update(false, false));
+window.addEventListener("pageshow", sync);
+function offlineStatus() {
+    el("offline").textContent = files && shellReady ? "离线就绪" : "离线资源未就绪";
+}
+let releaseVersion, heldVersion;
+async function holdVersion(version) {
+    if (heldVersion === version) return;
+    releaseVersion?.();
+    heldVersion = version;
+    await new Promise(ready => {
+        navigator.locks.request("base-reader-" + version, {mode:"shared"}, () =>
+            new Promise(release => { releaseVersion = release; ready(); }));
+    });
+}
+async function refresh() {
+    const base = await state("base");
+    if (base) {
+        try {
+            if (base.format !== 1) throw Error("基础包格式不兼容");
+            await holdVersion(base.version);
+            files = await getFiles(base);
+        } catch (error) {
+            const fallback = await state("previousBase");
+            if (!fallback || fallback.format !== 1) { files = null; throw error; }
+            await holdVersion(fallback.version);
+            files = await getFiles(fallback);
+            el("progress").textContent = "已恢复上一个基础包，可重试更新。";
+        }
+    }
+    let police = await state("police");
+    libraries = libraryIds.filter(id => prefs[id]);
+    if (police && localStorage.getItem("usePolice") !== "off") {
+        try {
+            Object.assign(files, await getFiles(police));
+            libraries = [...libraries, "police"];
+        } catch { el("policeStatus").textContent = "警用包文件缺失，请重新导入。"; }
+    }
+    el("downloadPolice").disabled = !files;
+    el("importPolice").disabled = !files;
+    const downloadIntent = localStorage.getItem("policeDownload");
+    el("removePolice").hidden = !police && !downloadIntent;
+    el("downloadPolice").textContent = downloadIntent ? "继续下载" : "下载警用包";
+    if (downloadIntent === "paused") el("policeStatus").textContent = "已暂停";
+    el("usePoliceLabel").hidden = !police;
+    el("usePolice").checked = libraries.includes("police");
+    el("toggle").disabled = !files;
+    el("install").textContent = files ? "检查更新或修复" :
+        localStorage.getItem("baseDownload") ? "继续安装基础包" : "安装基础包";
+    status(files ? "识别已停止" : "请先安装基础字幕包");
+    if (files && localStorage.getItem("micDenied") === "yes")
+        showError(new DOMException("麦克风未获授权", "NotAllowedError"));
+    offlineStatus();
+    await sync();
+    if (files) cleanupRetired().catch(() => {});
+
+}
+async function cleanupRetired() {
+    await navigator.locks.request("install-base", {ifAvailable:true}, async writer => {
+        if (!writer) return;
+        const retired = await state("retiredBase");
+        if (!retired) return;
+        await navigator.locks.request("base-reader-" + retired.version, {ifAvailable:true}, async lock => {
+            if (!lock) return;
+            const protectedHashes = new Set();
+            for (const key of ["base","previousBase","police"]) {
+                const manifest = await state(key);
+                for (const file of manifest?.files || []) protectedHashes.add(file.sha256);
+            }
+            const dir = await navigator.storage.getDirectory();
+            for (const file of retired.files) if (!protectedHashes.has(file.sha256)) {
+                try { await dir.removeEntry(file.sha256); }
+                catch (e) { if (e.name !== "NotFoundError") throw e; }
+            }
+            await state("retiredBase", null);
+        });
+    });
+}
+el("install").onclick = () => {
+    localStorage.setItem("baseDownload", "active");
+    el("install").disabled = true;
+    navigator.storage?.persist?.().catch(() => {});
+    const worker = new Worker("./install-worker.mjs", {type:"module"});
+    function finish() { worker.terminate(); el("install").disabled = false; }
+    worker.onerror = error => { finish(); status(error.message); };
+    worker.onmessage = async ({data}) => {
+        if (data.done) {
+            localStorage.removeItem("baseDownload");
+            finish(); await session.update(false, false);
+            try { await refresh(); } catch (e) { showError(e); }
+        } else if (data.error) { finish(); status(data.error); }
+        else el("progress").textContent = Math.floor(data.progress * 100) + "%";
+    };
+    worker.postMessage("install");
+};
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").then(reg => {
+        const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
+        notice();
+        reg.onupdatefound = () => reg.installing?.addEventListener("statechange", notice);
+        return navigator.serviceWorker.ready;
+    })
+        .then(reg => {
+            const channel = new MessageChannel();
+            channel.port1.onmessage = event => {
+                shellReady = event.data === true;
+                offlineStatus(); channel.port1.close();
+            };
+            reg.active?.postMessage("check-shell", [channel.port2]);
+        }).catch(() => offlineStatus());
+}
+function managePolice(command) {
+    if (policeWorker || !files) return;
+    el("removePolice").hidden = true;
+    const worker = new Worker("./police-worker.mjs", {type:"module"});
+    policeWorker = worker;
+    const finish = () => {
+        worker.terminate(); policeWorker = null;
+        el("removePolice").hidden = false; el("pausePolice").hidden = true;
+        el("downloadPolice").disabled = false; el("importPolice").disabled = false;
+    };
+    el("downloadPolice").disabled = true; el("importPolice").disabled = true;
+    el("pausePolice").hidden = Boolean(command.remove);
+    el("policeStatus").textContent = "正在准备…";
+    worker.onerror = e => { finish(); el("policeStatus").textContent = e.message; };
+    worker.onmessage = async ({data}) => {
+        if (data.status) { el("policeStatus").textContent = data.status; return; }
+        finish();
+        if (data.error) {
+            el("policeStatus").textContent = data.error + "；也可下载 ZIP 后导入。";
+            return;
+        }
+        localStorage.removeItem("policeDownload");
+        el("policeStatus").textContent = command.remove ? "已卸载" : "警用包已就绪";
+        await session.update(false, false); await refresh();
+    };
+    worker.postMessage({busy:audioBusy}); worker.postMessage(command);
+}
+el("importPolice").onchange = e => {
+    const file = e.target.files[0]; if (file) managePolice({file}); e.target.value = "";
+};
+el("downloadPolice").onclick = () => {
+    localStorage.setItem("policeDownload","active"); managePolice({});
+};
+el("pausePolice").onclick = () => {
+    localStorage.setItem("policeDownload","paused"); policeWorker?.postMessage({pause:true});
+};
+el("removePolice").onclick = async () => {
+    if (policeWorker) return;
+    localStorage.setItem("policeDownload","paused"); managePolice({remove:true});
+};
+el("usePolice").onchange = async e => {
+    localStorage.setItem("usePolice",e.target.checked ? "on" : "off");
+    await session.update(false,false); await refresh();
+};
+function resumeDownload() {
+    if (!files && !document.hidden && navigator.onLine && localStorage.getItem("baseDownload") === "active")
+        el("install").click();
+    if (document.visibilityState === "visible" && navigator.onLine &&
+        localStorage.getItem("policeDownload") === "active") managePolice({});
+}
+window.addEventListener("online", resumeDownload);
+document.addEventListener("visibilitychange", resumeDownload);
+const requirements = [
+    [window.isSecureContext, "HTTPS 安全连接"],
+    [navigator.storage?.getDirectory && navigator.locks && window.indexedDB, "离线文件存储"],
+    [navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode, "麦克风和音频处理"],
+    [window.WebAssembly && window.Worker, "本地识别引擎"]
+];
+const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
+if (missing.length) {
+    el("install").disabled = true;
+    status("当前浏览器缺少：" + missing.join("、"));
+} else {
+    refresh().then(resumeDownload).catch(e => { el("install").textContent = "修复基础包"; status(e.message); });
+}

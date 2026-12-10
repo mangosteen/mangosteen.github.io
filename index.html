@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121413"><title>游戏电台字幕</title>
+<link rel="stylesheet" href="./screen.css"><main>
+<header><h1>游戏电台字幕</h1><span id="offline">检查离线资源…</span></header>
+<section class="display" aria-label="实时字幕"><small id="status" role="status">检查基础包…</small>
+<div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
+<nav><button id="toggle" disabled>开始识别</button>
+<label>字幕语言 <select id="language"><option value="both">中英双语</option><option value="zh">中文</option><option value="src">原文</option></select></label></nav>
+<details id="settings"><summary>字幕与识别设置</summary><div class="controls">
+<label>字号 <input id="font" type="range" min="18" max="64" value="34"></label>
+<label>字幕颜色 <input id="color" type="color" value="#ffffff"></label>
+<label>描边 <input id="outline" type="checkbox" checked></label>
+<label>背景透明度 <input id="opacity" type="range" min="30" max="100" value="100"></label>
+<label>显示识别状态 <input id="showStatus" type="checkbox" checked></label>
+<label>左右边距 <input id="margin" type="range" min="0" max="20" value="4"></label>
+<label>垂直位置 <select id="vertical"><option value="center">居中</option><option value="start">顶部</option><option value="end">底部</option></select></label>
+<label>同步偏移（秒） <input id="offset" type="number" min="-8" max="8" step=".1" value="0"></label>
+<label>灵敏度 <select id="sensitivity"><option value="0">标准</option><option value="1">平衡</option><option value="2" selected>高敏</option></select></label>
+<label>增益 <input id="gain" type="number" min=".1" max="12" step=".1" value="2.5"></label>
+<label>静音阈值（dB） <input id="silence" type="number" min="-100" max="-10" value="-70"></label>
+<label>麦克风策略 <select id="mic"><option value="0">自动</option><option value="3">单声道</option></select></label>
+<fieldset><legend>识别库</legend><label><input type="checkbox" id="radio" checked>电台</label>
+<label><input type="checkbox" id="music" checked>音乐</label><label><input type="checkbox" id="npc" checked>NPC</label></fieldset>
+<label><input type="checkbox" id="debug">显示识别诊断</label></div></details><pre id="diagnostics" hidden></pre>
+<section><h2>基础字幕包</h2><p>包含电台、音乐和 NPC 对白。安装完成后将启用麦克风识别。</p>
+<button id="install">安装基础包</button> <output id="progress"></output></section>
+<section><h2>警用电台</h2><p>警用电台下载时间较长，仅需识别警用电台时安装。</p>
+<a href="https://github.com/cuicui-V5/gtavi-radio-zh-android/releases/download/packs-v1.0.0/police_pack.zip">从 GitHub Releases 下载 ZIP</a>
+<div class="actions"><button id="downloadPolice" disabled>下载警用包</button>
+<button id="pausePolice" hidden>暂停</button>
+<label>导入本地 ZIP <input id="importPolice" type="file" accept=".zip" disabled></label>
+<button id="removePolice" hidden>卸载警用包</button></div>
+<label id="usePoliceLabel" hidden><input type="checkbox" id="usePolice">识别警用电台</label>
+<output id="policeStatus"></output>
+</section></main><script type="module" src="./app.mjs"></script></html>
