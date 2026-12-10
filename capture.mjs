@@ -1,3 +1,4 @@
+import { PcmQueue } from "./pcm-queue.mjs";
 import { openEngine } from "./engine-client.mjs";
 export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis) {
     const ctx = new AudioContext();
@@ -28,22 +29,23 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         const source = ctx.createMediaStreamSource(stream);
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
         source.connect(node).connect(ctx.destination);
-        let busy = false, pending = [], reset = false, previous = -Infinity;
+        let busy = false;
+        const pending = new PcmQueue(period);
         function send() {
             if (busy || !pending.length) return;
             busy = true;
-            const {pcm, time} = pending.shift();
-            const match = time - previous >= period;
-            if (match) previous = time;
+            const {pcm, time, match, reset} = pending.shift();
             worker.postMessage({type:"pcm", pcm, channels, time, match, reset, debug:settings.debug || diagnosis.recording}, [pcm.buffer]);
-            reset = false;
         }
         node.port.onmessage = ({data}) => {
             if (signal.aborted) return;
             onSamples(data.pcm, channels);
             onBacklog(pending.length >= 2);
-            if (pending.length >= 10) { diagnosis.event("queue-reset", {droppedBlocks:pending.length}); pending = []; reset = true; onResult(null); }
-            pending.push(data);
+            const droppedBlocks = pending.push(data);
+            if (droppedBlocks) {
+                diagnosis.event("queue-reset", {droppedBlocks});
+                onResult(null);
+            }
             send();
         };
         worker.onmessage = ({data}) => {
@@ -55,7 +57,7 @@ export async function capture(files, libraries, signal, onResult, onError, perio
                     queuedBlocks:pending.length, library, track, state, stage, position, matchMs,
                     log:log?.slice(0, 4096), logTruncated:(log?.length || 0) > 4096});
             }
-            if (data.result) onResult({...data.result, sampleRate:ctx.sampleRate, channels,
+            if (data.result && !pending.resetPending) onResult({...data.result, sampleRate:ctx.sampleRate, channels,
                 stamp:performance.now() - Math.max(0, ctx.currentTime - data.time) * 1000});
             send();
         };
