@@ -77,3 +77,15 @@ main section p { color: #cfc5d0; }
 #lines p { color: inherit; }
 #settings summary { font-weight: 650; cursor: pointer; }
 #settings[open] summary { margin-bottom: 1rem; }
+
+.recognition-controls { justify-content: flex-start; }
+.recognition-controls > label { margin-inline-start: auto; }
+.feedback-links { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.feedback-links a {
+    padding: .5rem .7rem;
+    border: 1px solid #635568;
+    border-radius: .55rem;
+    background: #211c26;
+    text-decoration: none;
+}
+.feedback-links a:hover, .feedback-links a:focus-visible { border-color: currentColor; }

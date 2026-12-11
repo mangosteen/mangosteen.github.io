@@ -30,7 +30,12 @@
   <a class="intro-action" href="#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
 </div>
 <div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
-<nav><button id="toggle" disabled>开始识别</button>
+<nav class="recognition-controls"><button id="toggle" disabled>开始识别</button>
+<div class="feedback-links" role="group" aria-labelledby="feedback-label">
+    <span id="feedback-label">问题反馈：</span>
+    <a href="https://b23.tv/qKYfXfq" target="_blank" rel="noopener noreferrer">B站留言</a>
+    <a href="https://github.com/mangosteen/mangosteen.github.io/issues/new" target="_blank" rel="noopener noreferrer">Issue提交</a>
+</div>
 <label>字幕语言 <select id="language"><option value="both">中英双语</option><option value="zh">中文</option><option value="src">原文</option></select></label></nav>
 <details id="settings"><summary>字幕与识别设置</summary><div class="controls">
 <label>字号 <input id="font" type="range" min="18" max="64" value="34"></label>
