@@ -64,3 +64,14 @@
 .site-tabs a[aria-current="page"] { background: #382638; color: #ffcad7; }
 .site-tabs a:hover { background: #302532; color: white; }
 .site-header a:focus-visible { outline: 2px solid #ffd27d; outline-offset: 2px; }
+@media (max-width: 430px) {
+    .site-header { gap: .3rem; padding-inline: .4rem; }
+    .site-brand { gap: .25rem; }
+    .brand-sun { width: 1.1rem; }
+    .site-tabs { gap: 0; }
+    .site-tabs a { padding-inline: .35rem; }
+}
+@media (max-width: 350px) {
+    .brand-sun { display: none; }
+    .site-tabs a { padding-inline: .25rem; }
+}
