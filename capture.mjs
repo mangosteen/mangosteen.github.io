@@ -1,7 +1,7 @@
 import { InputGain } from "./input-gain.mjs";
 import { PcmQueue } from "./pcm-queue.mjs";
 import { openEngine } from "./engine-client.mjs";
-export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis) {
+export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis, onStage = () => {}) {
     const ctx = new AudioContext();
     let stream, worker, node;
     function close() {
@@ -15,20 +15,27 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         // Ask to resume within the caller's user gesture when Safari requires one.
         const resume = ctx.resume();
         resume.catch(() => {});
+        onStage("permission");
         stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: {ideal:settings.mic === 3 ? 1 : 2},
             echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
         if (signal.aborted) { close(); return; }
+        onStage("audio");
         if (ctx.state !== "running") {
             await Promise.race([resume, new Promise((_, reject) =>
                 setTimeout(() => reject(Error("点按恢复麦克风")), 1000))]);
         }
+        onStage("worklet");
         await ctx.audioWorklet.addModule("./capture-worklet.js");
         const channels = Math.max(1, Math.min(2, stream.getAudioTracks()[0].getSettings().channelCount || 1));
+        if (signal.aborted) return;
+        onStage("engine");
         worker = await openEngine(files, ctx.sampleRate, channels, libraries, signal);
         worker.postMessage({type:"configure", settings});
         if (signal.aborted) { close(); return; }
+        onStage("samples");
         const source = ctx.createMediaStreamSource(stream);
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
+        node.onprocessorerror = () => onError(Error("麦克风采样器异常，请重新开始"));
         source.connect(node).connect(ctx.destination);
         let busy = false;
         const inputGain = new InputGain(ctx.sampleRate, channels, settings.gain);
@@ -43,7 +50,7 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         }
         node.port.onmessage = ({data}) => {
             if (signal.aborted) return;
-            onSamples(data.pcm, channels);
+            onSamples(data.pcm, channels, ctx.sampleRate, data.time);
             onBacklog(pending.length >= 2);
             const droppedBlocks = pending.push(data);
             if (droppedBlocks) {
