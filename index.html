@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#121413"><title>游戏电台字幕</title>
+<meta name="theme-color" content="#18121e"><title>GTA6助手 · 游戏电台字幕</title>
 <script>
 if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
     const measurementId = "G-KHYK6GVMPN";
@@ -20,9 +20,20 @@ if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
     document.head.append(baiduTag);
 }
 </script>
-<link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css"><main>
-<header><nav class="site-tabs" aria-label="网站功能"><a href="./" aria-current="page">游戏电台字幕</a><a href="./map/">收集地图</a></nav><span id="offline">检查离线资源…</span></header>
-<section class="display" aria-label="实时字幕"><small id="status" role="status">检查基础包…</small>
+<link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css"><header class="site-header">
+  <a class="site-brand" href="./" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
+  <nav class="site-tabs" aria-label="网站功能">
+    <a href="./" aria-current="page">游戏电台字幕</a>
+    <a href="./map/">收集地图</a>
+  </nav>
+</header>
+<main>
+<section class="display" aria-label="实时字幕"><div class="display-status"><small id="status" role="status">检查基础包…</small><small id="offline">检查离线资源…</small></div>
+<div class="radio-intro" id="radioIntro">
+  <h1>游戏电台字幕</h1>
+  <p>用麦克风识别游戏声音，同步查看中文或中英双语字幕。</p>
+  <a class="intro-action" href="#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
+</div>
 <div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
 <nav><button id="toggle" disabled>开始识别</button>
 <label>字幕语言 <select id="language"><option value="both">中英双语</option><option value="zh">中文</option><option value="src">原文</option></select></label></nav>
@@ -30,6 +41,7 @@ if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
 <label>字号 <input id="font" type="range" min="18" max="64" value="34"></label>
 <label>字幕颜色 <input id="color" type="color" value="#ffffff"></label>
 <label>描边 <input id="outline" type="checkbox" checked></label>
+<label><input id="showBackdrop" type="checkbox" checked>显示棕榈树背景图</label>
 <label>背景透明度 <input id="opacity" type="range" min="30" max="100" value="100"></label>
 <label>显示识别状态 <input id="showStatus" type="checkbox" checked></label>
 <label>左右边距 <input id="margin" type="range" min="0" max="20" value="4"></label>
@@ -42,7 +54,7 @@ if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
 <fieldset><legend>识别库</legend><label><input type="checkbox" id="radio" checked>电台</label>
 <label><input type="checkbox" id="music" checked>音乐</label><label><input type="checkbox" id="npc" checked>NPC</label></fieldset>
 <label><input type="checkbox" id="debug">显示识别诊断</label></div></details><pre id="diagnostics" hidden></pre>
-<section><h2>基础字幕包</h2><p>包含电台、音乐和 NPC 对白。安装完成后将启用麦克风识别。</p>
+<section id="basePacks"><h2>基础字幕包</h2><p>包含电台、音乐和 NPC 对白。安装完成后将启用麦克风识别。</p>
 <button id="install">安装基础包</button> <output id="progress"></output></section>
 <section><h2>警用电台</h2><p>警用电台下载时间较长，仅需识别警用电台时安装。</p>
 <a href="https://github.com/cuicui-V5/gtavi-radio-zh-android/releases/download/packs-v1.0.0/police_pack.zip">从 GitHub Releases 下载 ZIP</a>

@@ -1,24 +1,66 @@
+:root {
+    --site-header-height: 4rem;
+    --site-gradient: linear-gradient(105deg, #bd82ff, #ff77b1 44%, #ff966e 76%, #ffd27d);
+    --site-divider: linear-gradient(90deg, #9955cf, #ec649f 37%, #f99b66 72%, #ffc86e);
+}
+.site-header {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: clamp(.65rem, 3vw, 2.75rem);
+    height: var(--site-header-height);
+    padding-inline: max(clamp(.65rem, 2.5vw, 2.5rem), env(safe-area-inset-left)) max(.65rem, env(safe-area-inset-right));
+    border-bottom: 3px solid;
+    border-image: var(--site-divider) 1;
+    background: #18121e;
+    font-family: system-ui, sans-serif;
+}
+.site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.brand-name {
+    font-size: clamp(1.1rem, 2.4vw, 1.55rem);
+    font-weight: 900;
+    letter-spacing: -.045em;
+    color: #ffb186;
+    background: var(--site-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.brand-name span { margin-inline-start: .14em; font-size: .83em; }
+.brand-sun {
+    width: 1.7rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: linear-gradient(#ffe795, #ff986f 48%, #fe70ad 80%, #bd78eb);
+    mask-image: linear-gradient(#000 48%, transparent 48% 53%, #000 53% 64%, transparent 64% 71%, #000 71% 80%, transparent 80% 88%, #000 88%);
+    -webkit-mask-image: linear-gradient(#000 48%, transparent 48% 53%, #000 53% 64%, transparent 64% 71%, #000 71% 80%, transparent 80% 88%, #000 88%);
+}
 .site-tabs {
     display: flex;
     flex-wrap: nowrap;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: .25rem;
+    align-items: center;
+    gap: .2rem;
     padding: 0;
-    font: 600 1rem/1.4 system-ui, sans-serif;
+    font: 600 clamp(.8rem, 1.5vw, .95rem)/1.3 system-ui, sans-serif;
 }
 .site-tabs a {
     display: grid;
     align-items: center;
-    min-height: 3rem;
-    padding: 0 .65rem;
-    border-bottom: 3px solid transparent;
-    color: #bec9c1;
+    min-height: 44px;
+    padding-inline: clamp(.5rem, 1.5vw, 1.15rem);
+    border-radius: .55rem;
+    color: #bfb5c7;
     text-decoration: none;
     white-space: nowrap;
 }
-.site-tabs a[aria-current="page"] {
-    color: #eff8ed;
-    border-color: #a3d59f;
-}
-.site-tabs a:hover, .site-tabs a:focus-visible { color: white; background: #26302b; }
+.site-tabs a[aria-current="page"] { background: #382638; color: #ffcad7; }
+.site-tabs a:hover { background: #302532; color: white; }
+.site-header a:focus-visible { outline: 2px solid #ffd27d; outline-offset: 2px; }

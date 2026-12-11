@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "9192c31b95";
+const appVersion = "8b3f0a1b68";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -58,7 +58,8 @@ function styleCaptions() {
     const lines = el("lines");
     lines.style.fontSize = prefs.font + "px";
     lines.style.color = prefs.color;
-    document.querySelector(".display").style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
+    display.classList.toggle("with-backdrop", prefs.showBackdrop);
+    display.style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
     el("status").hidden = active && !prefs.showStatus;
     lines.style.marginInline = prefs.margin + "%";
     lines.style.alignSelf = prefs.vertical;
@@ -178,6 +179,7 @@ async function refresh() {
     if (downloadIntent === "paused") el("policeStatus").textContent = "已暂停";
     el("usePoliceLabel").hidden = !police;
     el("usePolice").checked = libraries.includes("police");
+    el("radioIntro").hidden = Boolean(files);
     el("toggle").disabled = !files;
     el("install").textContent = files ? "检查更新或修复" :
         localStorage.getItem("baseDownload") ? "继续安装基础包" : "安装基础包";

@@ -18,3 +18,62 @@ nav{transition:opacity .25s}.watching main > nav:not(:focus-within){opacity:.18}
 #scopeCanvas{display:block;width:100%;height:6rem;border:1px solid #48504a;background:#090b0a}
 
 header{min-height:4rem}header h1{margin:0}#status{grid-row:1}#lines{grid-row:2;min-width:0}
+
+:root { background: #131016; color: #f4eff4; accent-color: #ff94ae; }
+main { padding: 0 clamp(.75rem, 2.5vw, 2.5rem) 2rem; }
+.display {
+    position: relative;
+    isolation: isolate;
+    height: calc(100vh - var(--site-header-height) - 1rem);
+    height: calc(100dvh - var(--site-header-height) - 1rem);
+    margin-top: .75rem;
+    border: 1px solid #403340;
+    border-radius: 1rem;
+}
+.display.with-backdrop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(105deg, #fff7eea8, #fff7ee54),
+                url("./palm-dawn.webp") right center / cover;
+    opacity: .1;
+}
+.display.with-backdrop:has(.radio-intro:not([hidden]))::before {
+    opacity: 1;
+}
+.display.with-backdrop:has(.radio-intro:not([hidden])) :is(.display-status, .radio-intro h1, .radio-intro p) {
+    color: #332a3b;
+    text-shadow: none;
+}
+.display.with-backdrop .intro-action {
+    background: #443248;
+    color: #fff7ef;
+}
+.display-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    color: #eee5ee;
+    text-shadow: 0 1px 4px #100b17;
+}
+.display-status small { color: inherit; }
+#offline { white-space: nowrap; margin-inline-start: auto; }
+.radio-intro { grid-row: 2; align-self: end; max-width: 32rem; padding-bottom: clamp(.5rem, 3vh, 2.5rem); }
+.radio-intro h1 { margin: 0; color: #fff7ed; font-size: clamp(2.25rem, 5.6vw, 5.25rem); line-height: 1.15; letter-spacing: -.04em; }
+.radio-intro p { color: #eee0e9; max-width: 27rem; margin: 1rem 0 1.5rem; }
+.radio-intro:not([hidden]) + #lines { display: none; }
+.intro-action, button { background: #ffc297; color: #221522; border-radius: .55rem; font-weight: 650; }
+.intro-action { display: inline-flex; align-items: center; gap: .8rem; padding: .7rem 1rem; text-decoration: none; }
+button:hover:not(:disabled), .intro-action:hover { background: #ffdbba; }
+a { color: #ffc0d2; }
+select, input:not([type="checkbox"], [type="range"], [type="color"], [type="file"]) { background: #211c26; color: #f5eff5; border: 1px solid #635568; border-radius: .4rem; }
+main > section:not(.display), #settings { border-top: 1px solid; border-image: var(--site-divider) 1; padding-block: 1.5rem; }
+main h2 { margin: 0 0 .45rem; font-size: 1.2rem; }
+main section p { color: #cfc5d0; }
+#lines p { color: inherit; }
+#settings summary { font-weight: 650; cursor: pointer; }
+#settings[open] summary { margin-bottom: 1rem; }
