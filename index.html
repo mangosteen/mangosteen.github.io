@@ -13,25 +13,7 @@
   "description": "为《侠盗猎车手 VI》玩家提供游戏语音双语字幕、收藏品地图和游戏进度清单。"
 }
 </script>
-<script>
-if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
-    const measurementId = "G-KHYK6GVMPN";
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { window.dataLayer.push(arguments); }
-    gtag("js", new Date());
-    gtag("config", measurementId, {allow_google_signals:false, allow_ad_personalization_signals:false});
-    const tag = document.createElement("script");
-    tag.async = true;
-    tag.src = "https://www.googletagmanager.com/gtag/js?id=" + measurementId;
-    document.head.append(tag);
-
-    window._hmt = window._hmt || [];
-    const baiduTag = document.createElement("script");
-    baiduTag.async = true;
-    baiduTag.src = "https://hm.baidu.com/hm.js?c1a8960bbc0a7ae69ad1737f920d9e54";
-    document.head.append(baiduTag);
-}
-</script>
+<script defer src="./analytics.js"></script>
 <link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css"><header class="site-header">
   <a class="site-brand" href="./" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
   <nav class="site-tabs" aria-label="网站功能">
