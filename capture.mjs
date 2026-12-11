@@ -58,7 +58,7 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             if (data.result && diagnosis.recording) {
                 const {library, track, state, stage, position, matchMs, log} = data.result;
                 diagnosis.event("match", {audioTime:data.time, sampleRate:ctx.sampleRate, channels, period,
-                    inputBoostDb:20 * Math.log10(data.boost), queuedBlocks:pending.length, library, track, state, stage, position, matchMs,
+                    inputBoostDb:20 * Math.log10(data.boost), queuedBlocks:pending.length, library, track, state, stage, position, fresh:data.result.fresh, matchMs,
                     log:log?.slice(0, 4096), logTruncated:(log?.length || 0) > 4096});
             }
             if (data.result?.track && !pending.resetPending) displayedProgramme = data.result.library + "/" + data.result.track;

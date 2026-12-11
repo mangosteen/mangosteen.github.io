@@ -7,7 +7,10 @@ export function currentLines(cues, position, elapsed, offset) {
 }
 
 export function playbackAfterMatch(current, match) {
-    if (!match?.track || (current?.library === match.library && current.track === match.track))
-        return current;
+    if (!match?.track) return current;
+    if (current?.library === match.library && current.track === match.track) {
+        if (!match.fresh) return current;
+        return {...match, cues:current.cues};
+    }
     return match;
 }
