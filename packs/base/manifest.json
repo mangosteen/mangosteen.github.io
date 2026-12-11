@@ -340,5 +340,6 @@
         }
       ]
     }
-  ]
+  ],
+  "manifestUrl": "https://ioctl.top/base/manifest.json"
 }

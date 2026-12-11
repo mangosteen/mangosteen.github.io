@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "f7d206b6be";
+const appVersion = "78af1252f7";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -212,22 +212,44 @@ async function cleanupRetired() {
         });
     });
 }
-el("install").onclick = () => {
-    localStorage.setItem("baseDownload", "active");
+function installBase(file) {
+    if (el("install").disabled) return;
+    if (file) localStorage.removeItem("baseDownload");
+    else localStorage.setItem("baseDownload", "active");
+    el("baseNotice").hidden = true;
+    status(file ? "正在导入基础字幕包…" : "正在安装基础字幕包…");
+    el("progress").textContent = file ? "正在读取 ZIP…" : "正在检查基础包…";
+    el("importBase").disabled = true;
     el("install").disabled = true;
     navigator.storage?.persist?.().catch(() => {});
     const worker = new Worker("./install-worker.mjs", {type:"module"});
-    function finish() { worker.terminate(); el("install").disabled = false; }
+    function finish() {
+        worker.terminate();
+        el("install").disabled = el("importBase").disabled = false;
+        el("progress").textContent = "";
+    }
     worker.onerror = error => { finish(); status(error.message); };
     worker.onmessage = async ({data}) => {
         if (data.done) {
             localStorage.removeItem("baseDownload");
             finish(); await session.update(false, false);
             try { await refresh(); } catch (e) { showError(e); }
-        } else if (data.error) { finish(); status(data.error); }
+        } else if (data.error) {
+            if (data.quotaExhausted) localStorage.removeItem("baseDownload");
+            finish();
+            el("baseNotice").textContent = data.error;
+            el("baseNotice").hidden = false;
+            status(data.error);
+        } else if (data.status) el("progress").textContent = data.status;
         else el("progress").textContent = Math.floor(data.progress * 100) + "%";
     };
-    worker.postMessage("install");
+    worker.postMessage({file});
+}
+el("install").onclick = () => installBase();
+el("importBase").onchange = e => {
+    const file = e.target.files[0];
+    if (file) installBase(file);
+    e.target.value = "";
 };
 if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then(reg => {
@@ -305,7 +327,7 @@ const requirements = [
 ];
 const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
 if (missing.length) {
-    el("install").disabled = true;
+    el("install").disabled = el("importBase").disabled = true;
     status("当前浏览器缺少：" + missing.join("、"));
 } else {
     refresh().then(resumeDownload).catch(e => { el("install").textContent = "修复基础包"; status(e.message); });
