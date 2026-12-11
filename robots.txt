@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /packs/
+Sitemap: https://mangosteen.github.io/sitemap.xml
