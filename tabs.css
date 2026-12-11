@@ -1,0 +1,24 @@
+.site-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: .25rem;
+    padding: 0;
+    font: 600 1rem/1.4 system-ui, sans-serif;
+}
+.site-tabs a {
+    display: grid;
+    align-items: center;
+    min-height: 3rem;
+    padding: 0 .65rem;
+    border-bottom: 3px solid transparent;
+    color: #bec9c1;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.site-tabs a[aria-current="page"] {
+    color: #eff8ed;
+    border-color: #a3d59f;
+}
+.site-tabs a:hover, .site-tabs a:focus-visible { color: white; background: #26302b; }

@@ -14,7 +14,7 @@ a{color:#b1d9fa}
 .display{display:grid;grid-template-rows:auto minmax(0,1fr);height:calc(100vh - 4rem);height:calc(100dvh - 4rem);overflow:auto}
 #subtitle{font-size:1em}#previous,#next{opacity:.55;font-size:.65em}#source{font-size:.7em}
 #diagnostics{max-height:18rem;overflow:auto;white-space:pre-wrap}
-nav{transition:opacity .25s}.watching nav:not(:focus-within){opacity:.18}
+nav{transition:opacity .25s}.watching main > nav:not(:focus-within){opacity:.18}
 #scopeCanvas{display:block;width:100%;height:6rem;border:1px solid #48504a;background:#090b0a}
 
 header{min-height:4rem}header h1{margin:0}#status{grid-row:1}#lines{grid-row:2;min-width:0}
