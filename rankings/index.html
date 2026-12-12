@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>载具与武器排行榜｜GTA6助手</title>
+    <link rel="stylesheet" href="../tabs.css">
+    <link rel="stylesheet" href="../guides/guides.css">
+    <script defer src="../analytics.js"></script>
+    <link rel="stylesheet" href="./rankings.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="site-brand" href="../" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
+  <nav class="site-tabs" aria-label="网站功能">
+    <a href="../">游戏电台字幕</a>
+    <a href="../map/">收集地图</a>
+    <a href="../progress/zh/tracker/">收集进度</a>
+    <a href="../cheats/">作弊码</a>
+    <a href="../guides/">必备攻略</a><a href="../save-editor/">存档修改</a><a href="../rankings/" aria-current="page">排行榜</a>
+  </nav>
+</header>
+<main>
+    <h1>排行榜</h1>
+    <div class="switch" aria-label="榜单选择" role="group">
+        <button data-group="vehicles" aria-pressed="true">载具榜</button>
+        <button data-group="weapons" aria-pressed="false">武器榜</button>
+    </div>
+    <div class="filters">
+        <label>类别<select id="kind"></select></label>
+        <label>排名指标<select id="metric"></select></label>
+        <label>搜索名称<input type="search" id="query" placeholder="中文名或原名"></label>
+    </div>
+    <p id="note"></p>
+    <p id="status" role="status">正在读取榜单…</p>
+    <div id="rows"></div>
+    <footer>数据与图片来源于 <a href="https://op.gg/zh-cn/gta6/vehicles">OP.GG 载具库</a> 和 <a href="https://op.gg/zh-cn/gta6/weapons">武器库</a> · 2026-12-12</footer>
+</main>
+<script type="module" src="./rankings.js"></script>
+</body></html>

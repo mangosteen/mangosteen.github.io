@@ -71,8 +71,12 @@
     .site-tabs a { padding-inline: .15rem; }
 }
 
-@media (max-width: 380px) {
-    :root { --site-header-height: 7.75rem; }
-    .site-header .site-tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; gap: 0; }
-    .site-header .site-tabs a { text-align: center; }
+@media (max-width: 780px) {
+    :root { --site-header-height: 5.25rem; }
+    .site-header { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+    .site-header .site-tabs {
+        width: 100%; overflow-x: auto; justify-content: flex-start; gap: .15rem;
+        scrollbar-width: thin;
+    }
+    .site-header .site-tabs a { padding-inline: .4rem; flex-shrink: 0; }
 }
