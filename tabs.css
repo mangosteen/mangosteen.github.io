@@ -75,3 +75,8 @@
     .brand-sun { display: none; }
     .site-tabs a { padding-inline: .25rem; }
 }
+@media (max-width: 370px) {
+    .brand-sun { display: none; }
+    .site-header { padding-inline: .2rem; gap: .2rem; }
+    .site-tabs a { padding-inline: .09rem; }
+}
