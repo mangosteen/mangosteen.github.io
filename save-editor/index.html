@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PS5 与 Xbox 存档修改｜GTA6助手</title>
+    <link rel="stylesheet" href="../tabs.css">
+    <link rel="stylesheet" href="../guides/guides.css">
+    <script defer src="../analytics.js"></script>
+    <link rel="stylesheet" href="./guide.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="site-brand" href="../" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
+  <nav class="site-tabs" aria-label="网站功能">
+    <a href="../">游戏电台字幕</a>
+    <a href="../map/">收集地图</a>
+    <a href="../progress/zh/tracker/">收集进度</a>
+    <a href="../cheats/">作弊码</a>
+    <a href="../guides/">必备攻略</a><a href="../save-editor/" aria-current="page">存档修改</a>
+  </nav>
+</header>
+<main><article>
+    <p class="warning"><strong>存档修改有风险，建议非专业玩家不要尝试。</strong></p>
+    <h1>GTA VI 故事模式存档修改</h1>
+    <p>PS5 和 Xbox Series X|S 均无需越狱。请选择你的主机，查看对应步骤。</p>
+    <nav class="platform" aria-label="选择主机"><a href="#ps5">PS5</a><a href="#xbox">Xbox Series X|S</a></nav>
+    <section id="ps5">
+        <h2>PS5 · 通过局域网传输</h2>
+        <p>准备一台 Windows 10/11 电脑或 Mac，与 PS5 接入同一个家庭网络。下面的操作在电脑上的 Save Garage 中完成。工具需要联网，通过 GarlicSaves 解密存档，并在回传前重新加密。</p>
+        <h3>1. 下载并打开 Save Garage</h3>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-macos.dmg">下载 Mac 版（DMG）</a></div>
+        <p>Windows 双击安装包；Mac 打开 DMG，把 Save Garage 拖入「应用程序」。首次打开时，允许工具访问家庭网络。</p>
+        <h3>2. 建立手动存档，连接主机</h3>
+        <p>先在游戏内手动保存，记下存档槽位和时间，然后退出游戏。有 PS Plus 云备份的玩家，请确认云端保留了原档，并在测试期间关闭 GTA VI 的自动同步。</p>
+        <p>在电脑上选 PS5，点 <b>Find my PS5</b> 查找主机。找不到时可输入主机 IP。点 <b>Sign in to GarlicSaves</b>，在工具打开的登录页输入它给出的配对码。</p>
+        <figure><a href="connect.png"><img src="connect.png" alt="Save Garage 的 Connect 页面，可以搜索 PS5 或填写主机 IP"></a><figcaption>在 Connect 页查找 PS5。点击截图可看原图。</figcaption></figure>
+        <h3>3. 配对，再把存档下载到电脑</h3>
+        <p>电脑上点 <b>Start pairing</b>。PS5 上依次打开「设置 → 系统 → 系统软件 → 数据传输」，选择 <b>Save Garage Pairing</b>。配对阶段主机可能提示无法传输，回到电脑确认配对已完成。</p>
+        <p>点 <b>Download save</b>。仅在下载提示出现时，按住 PS5 机身电源键约一秒再松开。等待主机重启并完成传输。有多个账号时，选刚才保存游戏的账号。</p>
+        <h3>4. 选中槽位，保存修改</h3>
+        <p>按刚记下的时间选择手动存档。第一次可以只改一项，例如余额。点 <b>Save edits</b> 保存，核对工具显示的目标槽位。</p>
+        <figure><a href="editor-money.png"><img loading="lazy" src="editor-money.png" alt="Save Garage 编辑器中的余额设置"></a><figcaption>以余额为例，每次修改只作用于选中的存档。</figcaption></figure>
+        <h3>5. 确认备份后回传</h3>
+        <p><strong>先等 Send back 页面确认新存档已准备好，且电脑上已有原档和备份。</strong> 如果仍在排队或提示备份失败，请保留 PS5 上的存档。</p>
+        <figure><a href="send-back.png"><img loading="lazy" src="send-back.png" alt="Save Garage 的 Send back 界面，列出待回传的存档"></a><figcaption>核对待回传的槽位，并确认原档备份的位置。</figcaption></figure>
+        <p>工具明确提示后，才在 PS5「设置 → 保存的数据和游戏／应用程序设置 → 保存的数据（PS5）→ 上传或从主机存储中删除」中删除本机的 GTA VI 存档。保留云端备份。</p>
+        <p>电脑上点 <b>Send save to PS5</b>，再到主机的「数据传输」选择 <b>Save Garage</b> 并开始传输。<strong>回传期间不要按 PS5 的电源键。</strong> 完成后打开游戏，手动载入修改的槽位验证。回传中断可在工具里点 <b>Send it again</b> 重试。</p>
+        <p>上游记录部分系统版本 14.40.00.05 的主机可以下载，但回传未能完成。<a href="https://github.com/NotHGM/save-garage/issues/126">查看兼容性反馈</a></p>
+    </section>
+    <section id="xbox">
+        <h2>Xbox Series X|S · 通过云存档同步</h2>
+        <p>这是 Save Garage 的实验功能。需要 Windows 10/11 x64 电脑、Xbox 应用和联网的主机。Mac 版没有 Xbox 云存档入口。</p>
+        <h3>1. 安装工具，用同一个账号登录</h3>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
+        <p>在主机上手动保存、退出 GTA VI，等云同步完成。在电脑的 Xbox 应用中登录玩 GTA VI 的账号，再打开 Save Garage，选择 <b>Xbox Series X|S</b>。</p>
+        <figure class="flow"><ol aria-label="Xbox 存档传输顺序"><li>Xbox 主机<br><strong>保存并退出</strong></li><li>Xbox 云存档<br><strong>等待同步</strong></li><li>Windows 电脑<br><strong>下载并备份</strong></li></ol><figcaption>下载方向如图；回传时由电脑写回云端，再由主机同步。</figcaption></figure>
+        <h3>2. 核对账号，留一份原档</h3>
+        <p>阅读实验功能提示，确认已有存档副本后勾选。点 <b>Check Xbox account</b>，核对玩家代号，再点 <b>Use this account</b>。若工具提示需要密钥文件，按界面提示下载。</p>
+        <p>点 <b>Download saves</b>。工具会保留下载时的完整云存档，另外生成可编辑副本。点 <b>Save timestamped backup</b>，把带日期的备份存到自己找得到的文件夹。</p>
+        <h3>3. 修改一个槽位，写回云端</h3>
+        <p>选中目标槽位，例如只改余额，点 <b>Save edits</b>。保持主机上的游戏关闭，点 <b>Send to Xbox</b>。工具会检查云档是否有更新，备份并校验写回的存档。如果云档已经变化，先重新下载，核对进度后再修改。</p>
+        <figure><a href="editor-money.png"><img loading="lazy" src="editor-money.png" alt="余额编辑界面示例"></a><figcaption>选定槽位后编辑余额。记下修改的数值，便于回到主机核对。</figcaption></figure>
+        <h3>4. 在主机验证，必要时恢复</h3>
+        <p>先保持电脑工具开启。在 Xbox 上启动游戏，等云存档同步完成，载入刚才修改的槽位。若需要撤回，先退出游戏，再在本次工具会话中点 <b>Restore backup</b>，恢复发送前的存档。</p>
+    </section>
+    <footer>安装包版本 v1.59.5。操作及截图来源于 NotHGM 的 Save Garage。<a href="https://github.com/NotHGM/save-garage/releases/latest">最新 Release</a> · <a href="https://github.com/NotHGM/save-garage#how-to-use-it">原版说明</a></footer>
+</article></main>
+<script src="./platform.js"></script>
+</body></html>

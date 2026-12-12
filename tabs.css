@@ -64,9 +64,15 @@
 .site-tabs a[aria-current="page"] { background: #382638; color: #ffcad7; }
 .site-tabs a:hover { background: #302532; color: white; }
 .site-header a:focus-visible { outline: 2px solid #ffd27d; outline-offset: 2px; }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
     :root { --site-header-height: 5.25rem; }
     .site-header { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; }
     .site-tabs { width: 100%; justify-content: space-between; gap: 0; }
     .site-tabs a { padding-inline: .15rem; }
+}
+
+@media (max-width: 380px) {
+    :root { --site-header-height: 7.75rem; }
+    .site-header .site-tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; gap: 0; }
+    .site-header .site-tabs a { text-align: center; }
 }

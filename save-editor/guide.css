@@ -1,0 +1,15 @@
+main { margin-top: 1.25rem; }
+.warning { margin: 0 0 1.5rem; padding: .85rem 1rem; color: #fff0dc; background: #582831; border-left: .35rem solid #ff986f; border-radius: .45rem; }
+.platform, .downloads { display: flex; flex-wrap: wrap; gap: .6rem; }
+.platform a, .downloads a { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem 1rem; border-radius: .6rem; font-weight: 700; text-decoration: none; }
+.platform a { color: inherit; border: 1px solid #886975; }
+.platform [aria-current] { background: #ffb58f; color: #301c23; }
+.downloads a { background: #422c40; color: #ffd5c1; }
+h3 { margin: 2rem 0 .3rem; }
+figure { margin: 1rem 0; }
+figure img { border: 1px solid #493848; }
+figcaption, footer { font-size: .9rem; color: #d7c4cf; }
+footer { margin: 2rem 0; padding-top: 1rem; border-top: 1px solid #59485b; }
+.flow ol { display: flex; padding: 0; list-style: none; gap: 1.5rem; }
+.flow li { flex: 1; position: relative; padding: .65rem .25rem; text-align: center; background: #392a39; border-radius: .5rem; }
+.flow li + li::before { content: "→"; position: absolute; left: -1.25rem; top: 30%; color: #ffb58f; }
