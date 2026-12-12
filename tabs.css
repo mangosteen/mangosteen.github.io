@@ -64,19 +64,9 @@
 .site-tabs a[aria-current="page"] { background: #382638; color: #ffcad7; }
 .site-tabs a:hover { background: #302532; color: white; }
 .site-header a:focus-visible { outline: 2px solid #ffd27d; outline-offset: 2px; }
-@media (max-width: 430px) {
-    .site-header { gap: .3rem; padding-inline: .4rem; }
-    .site-brand { gap: .25rem; }
-    .brand-sun { width: 1.1rem; }
-    .site-tabs { gap: 0; }
-    .site-tabs a { padding-inline: .35rem; }
-}
-@media (max-width: 350px) {
-    .brand-sun { display: none; }
-    .site-tabs a { padding-inline: .25rem; }
-}
-@media (max-width: 370px) {
-    .brand-sun { display: none; }
-    .site-header { padding-inline: .2rem; gap: .2rem; }
-    .site-tabs a { padding-inline: .09rem; }
+@media (max-width: 560px) {
+    :root { --site-header-height: 5.25rem; }
+    .site-header { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; }
+    .site-tabs { width: 100%; justify-content: space-between; gap: 0; }
+    .site-tabs a { padding-inline: .15rem; }
 }
