@@ -1,5 +1,5 @@
 import { digest } from "./install.mjs";
-import { state, getFiles, libraryIds } from "./storage.mjs";
+import { state, getFiles } from "./storage.mjs";
 import { zipEntries } from "./zip.mjs";
 import { fetchRange } from "./range.mjs";
 import { openEngine } from "./engine-client.mjs";
@@ -86,7 +86,7 @@ self.onmessage = async ({data}) => {
     try {
         await navigator.locks.request("install-police", {ifAvailable:true}, async lock => {
             if (!lock) throw Error("另一个页面正在管理警用包");
-            const manifest = await (await fetch("./police.json")).json();
+            const manifest = await (await fetch("./police.json", {signal:controller.signal})).json();
             const root = await navigator.storage.getDirectory();
             if (data.remove) {
                 await state("police", null);
@@ -109,9 +109,8 @@ self.onmessage = async ({data}) => {
                 throw Error("存储空间不足，请释放空间或从本地 ZIP 导入");
             const zip = data.file || await download(root, manifest);
             await unpack(root, zip, manifest);
-            const base = await state("base");
-            const files = {...await getFiles(base), ...await getFiles(manifest)};
-            const worker = await openEngine(files, 11025, 1, [...libraryIds,"police"], controller.signal);
+            const files = await getFiles(manifest);
+            const worker = await openEngine(files, 11025, 1, ["police"], controller.signal);
             worker.terminate();
             await yieldToAudio();
             await state("police", manifest);

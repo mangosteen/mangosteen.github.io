@@ -5,10 +5,11 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "a69c8abb75";
+const appVersion = "e503828dcd";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
+let pendingPoliceFile;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
@@ -165,23 +166,26 @@ async function refresh() {
     }
     let police = await state("police");
     libraries = libraryIds.filter(id => prefs[id]);
-    if (police && localStorage.getItem("usePolice") !== "off") {
+    if (police && !policeWorker) el("policeStatus").textContent = files ? "警用包已就绪" : "警用包已导入，安装基础字幕包后即可识别。";
+    if (files && police && localStorage.getItem("usePolice") !== "off") {
         try {
             Object.assign(files, await getFiles(police));
             libraries = [...libraries, "police"];
         } catch { el("policeStatus").textContent = "警用包文件缺失，请重新导入。"; }
     }
-    el("downloadPolice").disabled = !files;
-    el("importPolice").disabled = !files;
+    if (!policeWorker) {
+        el("downloadPolice").disabled = !files;
+        el("importPolice").disabled = false;
+    }
     const downloadIntent = localStorage.getItem("policeDownload");
     el("removePolice").hidden = !police && !downloadIntent;
     el("downloadPolice").textContent = downloadIntent ? "继续下载" : "下载警用包";
     if (downloadIntent === "paused") el("policeStatus").textContent = "已暂停";
-    el("usePoliceLabel").hidden = !police;
+    el("usePoliceLabel").hidden = !police || !files;
     el("usePolice").checked = libraries.includes("police");
     el("radioIntro").hidden = Boolean(files);
     el("toggle").disabled = !files;
-    el("install").textContent = files ? "检查更新或修复" :
+    el("install").textContent = files ? "检查更新并修复" :
         localStorage.getItem("baseDownload") ? "继续安装基础包" : "安装基础包";
     status(files ? "识别已停止" : "请先安装基础字幕包");
     if (files && localStorage.getItem("micDenied") === "yes")
@@ -268,22 +272,28 @@ if ("serviceWorker" in navigator) {
         }).catch(() => offlineStatus());
 }
 function managePolice(command) {
-    if (policeWorker || !files) return;
+    if (policeWorker || (!files && !command.file && !command.remove)) return;
     el("removePolice").hidden = true;
     const worker = new Worker("./police-worker.mjs", {type:"module"});
     policeWorker = worker;
     const finish = () => {
         worker.terminate(); policeWorker = null;
         el("removePolice").hidden = false; el("pausePolice").hidden = true;
-        el("downloadPolice").disabled = false; el("importPolice").disabled = false;
+        el("downloadPolice").disabled = !files; el("importPolice").disabled = false;
+        if (pendingPoliceFile) {
+            const file = pendingPoliceFile;
+            pendingPoliceFile = null;
+            managePolice({file});
+            return true;
+        }
     };
-    el("downloadPolice").disabled = true; el("importPolice").disabled = true;
+    el("downloadPolice").disabled = true; el("importPolice").disabled = Boolean(command.file || command.remove);
     el("pausePolice").hidden = Boolean(command.remove);
     el("policeStatus").textContent = "正在准备…";
-    worker.onerror = e => { finish(); el("policeStatus").textContent = e.message; };
+    worker.onerror = e => { if (!finish()) el("policeStatus").textContent = e.message; };
     worker.onmessage = async ({data}) => {
         if (data.status) { el("policeStatus").textContent = data.status; return; }
-        finish();
+        if (finish()) return;
         if (data.error) {
             el("policeStatus").textContent = data.error + "；也可下载 ZIP 后导入。";
             return;
@@ -295,7 +305,15 @@ function managePolice(command) {
     worker.postMessage({busy:audioBusy}); worker.postMessage(command);
 }
 el("importPolice").onchange = e => {
-    const file = e.target.files[0]; if (file) managePolice({file}); e.target.value = "";
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    localStorage.removeItem("policeDownload");
+    if (policeWorker) {
+        pendingPoliceFile = file;
+        el("importPolice").disabled = true;
+        policeWorker.postMessage({pause:true});
+    } else managePolice({file});
 };
 el("downloadPolice").onclick = () => {
     localStorage.setItem("policeDownload","active"); managePolice({});
@@ -330,5 +348,6 @@ if (missing.length) {
     el("install").disabled = el("importBase").disabled = true;
     status("当前浏览器缺少：" + missing.join("、"));
 } else {
+    el("importPolice").disabled = false;
     refresh().then(resumeDownload).catch(e => { el("install").textContent = "修复基础包"; status(e.message); });
 }
