@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "452399c1d8";
+const appVersion = "9a18d749c3";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -48,6 +48,64 @@ for (const event of ["fullscreenchange", "webkitfullscreenchange"]) {
         if (!fullscreenElement()) closeCaptionView();
     });
 }
+const awakeButton = el("keepAwake");
+let screenLock;
+let keepAwakeRequested = false;
+
+function showScreenLock(active, label) {
+    awakeButton.setAttribute("aria-pressed", String(active));
+    awakeButton.textContent = label;
+}
+
+async function acquireScreenLock() {
+    if (document.hidden || awakeButton.disabled || (screenLock && !screenLock.released)) return;
+    awakeButton.disabled = true;
+    try {
+        const lock = await navigator.wakeLock.request("screen");
+        screenLock = lock;
+        const onRelease = () => {
+            if (screenLock !== lock) return;
+            screenLock = null;
+            showScreenLock(false, keepAwakeRequested ? "常亮已暂停，点按恢复" : "保持屏幕常亮");
+        };
+        lock.addEventListener("release", onRelease, {once: true});
+        if (lock.released) onRelease();
+        else showScreenLock(true, "屏幕常亮中，点按关闭");
+    } catch {
+        showScreenLock(false, "常亮未开启，点按重试");
+    } finally {
+        awakeButton.disabled = false;
+    }
+}
+
+if (navigator.wakeLock?.request) {
+    awakeButton.onclick = async () => {
+        if (screenLock && !screenLock.released) {
+            keepAwakeRequested = false;
+            awakeButton.disabled = true;
+            try {
+                await screenLock.release();
+            } catch {
+                if (screenLock && !screenLock.released) {
+                    keepAwakeRequested = true;
+                    showScreenLock(true, "常亮关闭失败，点按重试");
+                }
+            } finally {
+                awakeButton.disabled = false;
+            }
+        } else {
+            keepAwakeRequested = true;
+            await acquireScreenLock();
+        }
+    };
+    document.addEventListener("visibilitychange", () => {
+        if (keepAwakeRequested && !document.hidden) acquireScreenLock();
+    });
+} else {
+    awakeButton.disabled = true;
+    awakeButton.textContent = "当前浏览器不支持屏幕常亮";
+}
+
 function wake() {
     document.body.classList.remove("watching");
     clearTimeout(wakeTimer);
