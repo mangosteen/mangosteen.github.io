@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "7e1670d0e4";
+const appVersion = "f9c59c83a7";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -298,7 +298,7 @@ async function refresh() {
     }
     const downloadIntent = localStorage.getItem("policeDownload");
     el("removePolice").hidden = !police && !downloadIntent;
-    el("downloadPolice").textContent = downloadIntent ? "继续下载" : "下载警用包";
+    el("downloadPolice").textContent = downloadIntent ? "继续下载" : police && police.version !== "police-v2.2.5.2" ? "更新警用包" : "下载警用包";
     if (downloadIntent === "paused") el("policeStatus").textContent = "已暂停";
     el("usePoliceLabel").hidden = !police || !files;
     el("usePolice").checked = libraries.includes("police");

@@ -1,5 +1,6 @@
 import { installFile, digest } from "./install.mjs";
 import { getFiles, state, libraryIds } from "./storage.mjs";
+import {fetchPatch, restoreRadio} from "./radio-update.mjs";
 import { openEngine } from "./engine-client.mjs";
 
 import {archiveChunks, BaseQuotaError, downloadArchive, openBaseArchive} from "./base-archive.mjs";
@@ -17,10 +18,28 @@ async function requestManifest(url) {
 }
 
 async function install(archive, root) {
-    const {manifest, url} = await requestManifest("./packs/base/manifest.json");
+    let {manifest, url} = await requestManifest("./base/v2.2.5.2/manifest.json");
+    let entries;
+    if (archive) {
+        try { entries = await openBaseArchive(archive, manifest.files); }
+        catch {
+            const legacy = await requestManifest("./packs/base/manifest.json");
+            entries = await openBaseArchive(archive, legacy.manifest.files);
+            manifest = legacy.manifest;
+            url = legacy.url;
+        }
+    }
     if (manifest.format !== 1 || !libraryIds.every(id => ["subtitles.sqlite", "fp_index.bin"]
         .every(name => manifest.files.some(f => f.path === id + "/" + name))))
         throw Error("资源包格式不兼容");
+    // The unversioned manifest is also the existing mirror availability switch.
+    if (!archive && self.location.hostname === "mangosteen.github.io") {
+        await requestManifest("https://ioctl.top/base/manifest.json");
+        const mirror = await requestManifest("https://ioctl.top/base/v2.2.5.2/manifest.json");
+        if (mirror.manifest.version !== manifest.version || mirror.manifest.format !== manifest.format)
+            throw Error("镜像基础包版本不匹配，请下载 GitHub 完整基础包后导入。");
+        url = mirror.url;
+    }
     let chunkBase = url;
     if (manifest.manifestUrl && !archive) {
         const {manifest: remote, url: mirrorUrl} = await requestManifest(manifest.manifestUrl);
@@ -28,7 +47,7 @@ async function install(archive, root) {
             throw Error("镜像基础包版本不匹配，请导入本地基础包");
         chunkBase = mirrorUrl;
     }
-    let entries = archive ? await openBaseArchive(archive, manifest.files) : null;
+    let patchEntries, repairEntries;
     const total = manifest.files.reduce((sum, f) => sum + f.size, 0);
     let complete = 0;
     const previous = await state("base");
@@ -49,7 +68,7 @@ async function install(archive, root) {
         if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw Error("文件标识无效");
         const handle = await root.getFileHandle(file.sha256, {create:true});
         const disk = await handle.createSyncAccessHandle();
-        let chunks;
+        let chunks, restored;
         try {
             await installFile(file, {
                 read: (b, at) => disk.read(b, {at}), write: (b, at) => disk.write(b, {at}),
@@ -63,12 +82,27 @@ async function install(archive, root) {
                         if (await digest(bytes) === part.sha256) return bytes;
                     } catch (e) { if (e.name !== "NotFoundError") throw e; }
                 }
-                if (archive || manifest.archiveUrl) {
+                if (!archive && file.path.startsWith("radio/") && previous && manifest.radioUrl) {
+                    if (manifest.patch?.version === previous.version && !repairEntries) {
+                        postMessage({status:"正在应用电台增量补丁…"});
+                        restored ??= await restoreRadio(root, previous, file,
+                            () => patchEntries ||= fetchPatch(manifest.patch, url));
+                        if (restored) return restored.subarray(part.offset, part.offset + part.size);
+                    }
+                    if (!repairEntries) {
+                        postMessage({status:"正在下载电台修复包…"});
+                        const temp = await root.getFileHandle("radio-repair.zip", {create:true});
+                        const blob = await downloadArchive(new URL(manifest.radioUrl, url), temp, () => {});
+                        repairEntries = await openBaseArchive(blob,
+                            manifest.files.filter(item => item.path.startsWith("radio/")));
+                    }
+                    chunks ||= archiveChunks(repairEntries.get(file.path), file);
+                } else if (archive || manifest.archiveUrl) {
                     if (!entries) {
                         postMessage({status:"正在下载基础包 ZIP…"});
                         const handle = await root.getFileHandle("base-download.zip", {create:true});
                         let lastMiB = -1;
-                        const zip = await downloadArchive(manifest.archiveUrl, handle, (received, total) => {
+                        const zip = await downloadArchive(new URL(manifest.archiveUrl, url), handle, (received, total) => {
                             const mib = Math.floor(received / 1048576);
                             if (mib === lastMiB) return;
                             lastMiB = mib;
@@ -78,6 +112,8 @@ async function install(archive, root) {
                         entries = await openBaseArchive(zip, manifest.files);
                     }
                     chunks ||= archiveChunks(entries.get(file.path), file);
+                }
+                if (chunks) {
                     for (;;) {
                         const {value, done} = await chunks.next();
                         if (done) throw Error("基础包 ZIP 缺少分块");
@@ -109,7 +145,7 @@ self.onmessage = async ({data}) => {
             const root = await navigator.storage.getDirectory();
             try { await install(data?.file, root); }
             finally {
-                try { await root.removeEntry("base-download.zip"); }
+                for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root.removeEntry(name); }
                 catch (e) { if (e.name !== "NotFoundError") throw e; }
             }
         });

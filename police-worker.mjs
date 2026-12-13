@@ -88,9 +88,10 @@ self.onmessage = async ({data}) => {
             if (!lock) throw Error("另一个页面正在管理警用包");
             const manifest = await (await fetch("./police.json", {signal:controller.signal})).json();
             const root = await navigator.storage.getDirectory();
+            const installed = await state("police");
             if (data.remove) {
                 await state("police", null);
-                for (const name of [...manifest.files.map(f => f.sha256), manifest.version + ".zip"])
+                for (const name of new Set([...manifest.files, ...(installed?.files || [])].map(f => f.sha256).concat(manifest.version + ".zip")))
                     try { await root.removeEntry(name); } catch (e) { if (e.name !== "NotFoundError") throw e; }
                 await state("ranges-" + manifest.version, []);
                 return;
@@ -114,6 +115,15 @@ self.onmessage = async ({data}) => {
             worker.terminate();
             await yieldToAudio();
             await state("police", manifest);
+            if (installed && installed.version !== manifest.version) {
+                const keep = new Set(manifest.files.map(file => file.sha256));
+                for (const file of installed.files) {
+                    if (!keep.has(file.sha256)) {
+                        try { await root.removeEntry(file.sha256); }
+                        catch (e) { if (e.name !== "NotFoundError") throw e; }
+                    }
+                }
+            }
             try { await root.removeEntry(manifest.version + ".zip"); }
             catch (e) { if (e.name !== "NotFoundError") throw e; }
             await state("ranges-" + manifest.version, []);

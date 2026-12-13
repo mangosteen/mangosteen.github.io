@@ -2,7 +2,7 @@ import {zipEntries} from "./zip.mjs";
 
 export class BaseQuotaError extends Error {
     constructor() {
-        super("基础包下载服务器本月流量已耗尽。请从 GitHub Releases 下载 base_packs.zip，再选择本地文件导入。");
+        super("基础包下载服务器可能已耗尽本月流量，或暂时无法访问。请从下方 GitHub 链接下载新版完整基础包，再选择“导入本地基础包 ZIP”。");
     }
 }
 
