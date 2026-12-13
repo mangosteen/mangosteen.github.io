@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "ffd9bc69a6";
+const appVersion = "aa04ed0e53";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -13,6 +13,31 @@ let pendingPoliceFile;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
+const captionDialog = el("captionDialog");
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+el("enterFullscreen").onclick = () => {
+    captionDialog.append(el("lines"));
+    captionDialog.showModal();
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    try {
+        request?.call(root)?.catch(() => {}); // The modal also fills the browser viewport.
+    } catch { /* Keep the viewport mode when native fullscreen is unavailable. */ }
+};
+el("exitFullscreen").onclick = () => captionDialog.close();
+captionDialog.addEventListener("close", () => {
+    display.append(el("lines"));
+    el("enterFullscreen").focus({preventScroll: true});
+    if (fullscreenElement() === document.documentElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        exit.call(document)?.catch(() => {});
+    }
+});
+for (const event of ["fullscreenchange", "webkitfullscreenchange"]) {
+    document.addEventListener(event, () => {
+        if (!fullscreenElement() && captionDialog.open) captionDialog.close();
+    });
+}
 function wake() {
     document.body.classList.remove("watching");
     clearTimeout(wakeTimer);

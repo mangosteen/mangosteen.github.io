@@ -89,3 +89,28 @@ main section p { color: #cfc5d0; }
     text-decoration: none;
 }
 .feedback-links a:hover, .feedback-links a:focus-visible { border-color: currentColor; }
+
+#captionDialog[open] {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+             max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    background: black;
+}
+#captionDialog #lines { grid-area: 1 / 1; overflow-wrap: anywhere; }
+#exitFullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+}
+html:has(#captionDialog[open]) { overflow: hidden; }
