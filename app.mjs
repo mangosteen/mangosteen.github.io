@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "333ea4a260";
+const appVersion = "452399c1d8";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -94,6 +94,8 @@ function styleCaptions() {
     const lines = el("lines");
     lines.style.fontSize = prefs.font + "px";
     lines.style.color = prefs.color;
+    el("previous").hidden = !prefs.showContext;
+    el("next").hidden = !prefs.showContext;
     display.classList.toggle("with-backdrop", prefs.showBackdrop);
     display.style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
     el("status").hidden = active && !prefs.showStatus;
