@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "aa04ed0e53";
+const appVersion = "333ea4a260";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -13,29 +13,39 @@ let pendingPoliceFile;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
-const captionDialog = el("captionDialog");
+const captionView = el("captionView");
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+let pageScroll;
 el("enterFullscreen").onclick = () => {
-    captionDialog.append(el("lines"));
-    captionDialog.showModal();
-    const root = document.documentElement;
-    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    pageScroll = window.scrollY;
+    captionView.append(el("lines"));
+    captionView.hidden = false;
+    document.body.classList.add("captions-only");
+    el("exitFullscreen").focus({preventScroll: true});
+    const request = captionView.requestFullscreen || captionView.webkitRequestFullscreen;
     try {
-        request?.call(root)?.catch(() => {}); // The modal also fills the browser viewport.
-    } catch { /* Keep the viewport mode when native fullscreen is unavailable. */ }
+        request?.call(captionView)?.catch(() => {}); // Keep viewport mode if declined.
+    } catch { /* The caption view already fills the viewport. */ }
 };
-el("exitFullscreen").onclick = () => captionDialog.close();
-captionDialog.addEventListener("close", () => {
-    display.append(el("lines"));
-    el("enterFullscreen").focus({preventScroll: true});
-    if (fullscreenElement() === document.documentElement) {
+function closeCaptionView() {
+    if (captionView.hidden) return;
+    if (fullscreenElement() === captionView) {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         exit.call(document)?.catch(() => {});
     }
+    display.append(el("lines"));
+    captionView.hidden = true;
+    document.body.classList.remove("captions-only");
+    el("enterFullscreen").focus({preventScroll: true});
+    window.scrollTo(0, pageScroll);
+}
+el("exitFullscreen").onclick = closeCaptionView;
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !captionView.hidden) closeCaptionView();
 });
 for (const event of ["fullscreenchange", "webkitfullscreenchange"]) {
     document.addEventListener(event, () => {
-        if (!fullscreenElement() && captionDialog.open) captionDialog.close();
+        if (!fullscreenElement()) closeCaptionView();
     });
 }
 function wake() {

@@ -90,7 +90,7 @@ main section p { color: #cfc5d0; }
 }
 .feedback-links a:hover, .feedback-links a:focus-visible { border-color: currentColor; }
 
-#captionDialog[open] {
+#captionView:not([hidden]) {
     position: fixed;
     inset: 0;
     display: grid;
@@ -104,7 +104,7 @@ main section p { color: #cfc5d0; }
              max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
     background: black;
 }
-#captionDialog #lines { grid-area: 1 / 1; overflow-wrap: anywhere; }
+#captionView #lines { grid-area: 1 / 1; overflow-wrap: anywhere; }
 #exitFullscreen {
     position: fixed;
     inset: 0;
@@ -113,4 +113,4 @@ main section p { color: #cfc5d0; }
     height: 100%;
     opacity: 0;
 }
-html:has(#captionDialog[open]) { overflow: hidden; }
+body.captions-only > :not(#captionView) { display: none !important; }
