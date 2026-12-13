@@ -31,3 +31,11 @@ export async function getFiles(manifest) {
     }
     return files;
 }
+
+export async function lacksStorageSpace(requiredBytes) {
+    const storage = navigator.storage;
+    if (typeof storage.estimate !== "function") return false;
+    const estimate = await storage.estimate().catch(() => null);
+    return estimate?.quota != null && estimate.usage != null &&
+        requiredBytes > estimate.quota - estimate.usage;
+}

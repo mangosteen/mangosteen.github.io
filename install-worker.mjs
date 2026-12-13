@@ -1,5 +1,5 @@
 import { installFile, digest } from "./install.mjs";
-import { getFiles, state, libraryIds } from "./storage.mjs";
+import { getFiles, state, libraryIds, lacksStorageSpace } from "./storage.mjs";
 import {fetchPatch, restoreRadio} from "./radio-update.mjs";
 import { openEngine } from "./engine-client.mjs";
 
@@ -58,8 +58,7 @@ async function install(archive, root) {
             remaining -= Math.min(file.size, local.size);
         } catch (e) { if (e.name !== "NotFoundError") throw e; }
     }
-    const estimate = await navigator.storage.estimate();
-    if (estimate.quota != null && estimate.usage != null && remaining > estimate.quota - estimate.usage)
+    if (await lacksStorageSpace(remaining))
         throw Error("剩余空间不足，请释放空间后重试");
     const reusable = new Map();
     for (const file of previous?.files || [])

@@ -1,5 +1,5 @@
 import { digest } from "./install.mjs";
-import { state, getFiles } from "./storage.mjs";
+import { state, getFiles, lacksStorageSpace } from "./storage.mjs";
 import { zipEntries } from "./zip.mjs";
 import { fetchRange } from "./range.mjs";
 import { openEngine } from "./engine-client.mjs";
@@ -105,8 +105,7 @@ self.onmessage = async ({data}) => {
                 catch (e) { if (e.name !== "NotFoundError") throw e; }
                 remaining += Math.max(0, size - existing);
             }
-            const estimate = await navigator.storage.estimate();
-            if (estimate.quota != null && estimate.usage != null && remaining > estimate.quota - estimate.usage)
+            if (await lacksStorageSpace(remaining))
                 throw Error("存储空间不足，请释放空间或从本地 ZIP 导入");
             const zip = data.file || await download(root, manifest);
             await unpack(root, zip, manifest);
