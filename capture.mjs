@@ -3,8 +3,9 @@ import { PcmQueue } from "./pcm-queue.mjs";
 import { openEngine } from "./engine-client.mjs";
 export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis, onStage = () => {}) {
     const ctx = new AudioContext();
-    let stream, worker, node;
+    let stream, worker, node, watchdog;
     function close() {
+        clearInterval(watchdog);
         node?.disconnect();
         stream?.getTracks().forEach(t => t.stop());
         worker?.terminate();
@@ -22,7 +23,7 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         onStage("audio");
         if (ctx.state !== "running") {
             await Promise.race([resume, new Promise((_, reject) =>
-                setTimeout(() => reject(Error("点按恢复麦克风")), 1000))]);
+                setTimeout(() => reject(new DOMException("浏览器暂停了麦克风", "AbortError")), 3000))]);
         }
         onStage("worklet");
         await ctx.audioWorklet.addModule("./capture-worklet.js");
@@ -35,7 +36,8 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         onStage("samples");
         const source = ctx.createMediaStreamSource(stream);
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
-        node.onprocessorerror = () => onError(Error("麦克风采样器异常，请重新开始"));
+        const interrupted = message => onError(new DOMException(message, "AbortError"));
+        node.onprocessorerror = () => interrupted("麦克风采样器中断");
         source.connect(node).connect(ctx.destination);
         let busy = false;
         const inputGain = new InputGain(ctx.sampleRate, channels, settings.gain);
@@ -48,8 +50,15 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             const boost = inputGain.apply(pcm);
             worker.postMessage({type:"pcm", displayedProgramme, boost, pcm, channels, time, match, reset, debug:settings.debug || diagnosis.recording}, [pcm.buffer]);
         }
+        let lastSample = performance.now();
+        watchdog = setInterval(() => {
+            if (!document.hidden && performance.now() - lastSample >= 10000) {
+                interrupted("麦克风采样中断");
+            }
+        }, 2000);
         node.port.onmessage = ({data}) => {
             if (signal.aborted) return;
+            lastSample = performance.now();
             onSamples(data.pcm, channels, ctx.sampleRate, data.time);
             onBacklog(pending.length >= 2);
             const droppedBlocks = pending.push(data);
@@ -74,6 +83,6 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             send();
         };
         worker.onerror = onError;
-        stream.getAudioTracks()[0].onended = () => onError(Error("麦克风已断开"));
+        stream.getAudioTracks()[0].onended = () => interrupted("麦克风已断开");
     } catch (error) { close(); throw error; }
 }

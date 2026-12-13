@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "9a18d749c3";
+const appVersion = "7e1670d0e4";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -182,11 +182,24 @@ function render(value) {
 }
 setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
+let retryTimer, retryDelay = 1000;
+function cancelRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+}
 function showError(error) {
     diagnosis.event("error", {name:error.name, message:error.message});
     active = false;
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
+    if (enabled() && ["AbortError", "NotReadableError", "NotFoundError"].includes(error.name)) {
+        status(error.message + "，正在等待自动重连…");
+        el("toggle").textContent = "停止识别";
+        cancelRetry();
+        retryTimer = setTimeout(sync, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        return;
+    }
     el("toggle").textContent = "点按恢复";
     status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
 }
@@ -209,17 +222,25 @@ const session = new ForegroundSession({
         await capture(files, libraries, signal, value => {
             render(value);
             status(result?.track ? result.library + " · 音轨 " + result.track + (value?.track ? "" : " · 字幕续播") : "正在识别…");
-        }, error => { session.update(false, false); showError(error); }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
+        }, error => {
+            if (signal.aborted) return;
+            session.update(false, false);
+            showError(error);
+        }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
-        }, prefs, (pcm, channels) => { scope.samples(pcm, channels); diagnosis.samples(pcm, channels); }, diagnosis);
+        }, prefs, (pcm, channels) => { retryDelay = 1000; scope.samples(pcm, channels); diagnosis.samples(pcm, channels); }, diagnosis);
     }
 });
 async function sync() {
-    try { await session.update(Boolean(files), document.visibilityState === "visible"); }
+    if (document.hidden) return;
+    cancelRetry();
+    try { await session.update(Boolean(files), true); }
     catch (error) { showError(error); }
 }
 el("toggle").onclick = async () => {
-    if (active) {
+    if (active || retryTimer !== undefined) {
+        cancelRetry();
+        retryDelay = 1000;
         await session.enable(false);
         status("识别已停止"); el("toggle").textContent = "开始识别";
     } else {
@@ -229,7 +250,10 @@ el("toggle").onclick = async () => {
     }
 };
 document.addEventListener("visibilitychange", sync);
-window.addEventListener("pagehide", () => session.update(false, false));
+window.addEventListener("pagehide", () => {
+    cancelRetry();
+    session.update(false, false);
+});
 window.addEventListener("pageshow", sync);
 function offlineStatus() {
     el("offline").textContent = files && shellReady ? "离线就绪" : "离线资源未就绪";
