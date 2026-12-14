@@ -25,10 +25,11 @@ self.addEventListener("fetch", (e) => {
 });
 
 async function networkFirst(req) {
-  const cache = await caches.open(CACHE);
+  const cache = await caches.open(CACHE).catch(() => null);
+  if (!cache) return fetch(req);
   try {
     const res = await fetch(req);
-    if (res.ok) await cache.put(req, res.clone());
+    if (res.ok) await cache.put(req, res.clone()).catch(() => {});
     return res;
   } catch (err) {
     // Any ?view=, ?id= or ?district= link opens the cached page.
@@ -39,20 +40,22 @@ async function networkFirst(req) {
 }
 
 async function cacheFirst(req) {
-  const cache = await caches.open(CACHE);
-  const hit = await cache.match(req);
+  const cache = await caches.open(CACHE).catch(() => null);
+  if (!cache) return fetch(req);
+  const hit = await cache.match(req).catch(() => null);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) await cache.put(req, res.clone());
+  if (res.ok) await cache.put(req, res.clone()).catch(() => {});
   return res;
 }
 
 function staleWhileRevalidate(e) {
-  const refresh = caches.open(CACHE).then(async (cache) => {
-    const res = await fetch(e.request);
-    if (res.ok) await cache.put(e.request, res.clone());
+  const refresh = fetch(e.request).then(async (res) => {
+    if (res.ok) {
+      await caches.open(CACHE).then(cache => cache.put(e.request, res.clone())).catch(() => {});
+    }
     return res;
   });
   e.waitUntil(refresh.catch(() => {})); // offline: keep the cached copy
-  return caches.match(e.request, { cacheName: CACHE }).then((hit) => hit ?? refresh);
+  return caches.match(e.request, { cacheName: CACHE }).catch(() => null).then((hit) => hit ?? refresh);
 }
