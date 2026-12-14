@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "f6095b97ef";
+const appVersion = "dd80802b34";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -168,8 +168,10 @@ function styleCaptions() {
 }
 styleCaptions();
 function paint() {
+    const now = performance.now();
     const lines = currentLines(result?.cues || [], result?.position || 0,
-        result ? Math.max(0, (performance.now() - result.stamp) / 1000) : 0, prefs.offset, (prefs.captionCount - 1) / 2);
+        result ? Math.max(0, (now - result.stamp) / 1000) : 0, prefs.offset, (prefs.captionCount - 1) / 2,
+        now < result?.holdUntil);
     const lang = el("language").value;
     const caption = cue => (lang === "src" ? cue?.src : cue?.zh) || "";
     el("previous").textContent = lines.previous.map(caption).join("\n");
