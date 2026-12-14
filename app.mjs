@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "6992403178";
+const appVersion = "158ee1e045";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -133,12 +133,14 @@ function readControl(input) {
 }
 for (const input of controls) {
     const saved = localStorage.getItem("pref-" + input.id);
+    if (input.id === "captionCount" && saved === null &&
+        localStorage.getItem("pref-showContext") === "false") input.value = "1";
     if (saved !== null) {
         if (input.type === "checkbox") input.checked = saved === "true";
         else input.value = saved;
     }
     prefs[input.id] = readControl(input);
-    input.onchange = async () => {
+    input[input.id === "captionCount" ? "oninput" : "onchange"] = async () => {
         if (!input.reportValidity()) return;
         prefs[input.id] = readControl(input);
         localStorage.setItem("pref-" + input.id, prefs[input.id]);
@@ -152,8 +154,10 @@ function styleCaptions() {
     const lines = el("lines");
     lines.style.fontSize = prefs.font + "px";
     lines.style.color = prefs.color;
-    el("previous").hidden = !prefs.showContext;
-    el("next").hidden = !prefs.showContext;
+    const countLabel = prefs.captionCount + "句";
+    el("captionCountLabel").value = countLabel;
+    el("captionCount").setAttribute("aria-valuetext", countLabel);
+    el("previous").hidden = el("next").hidden = prefs.captionCount === 1;
     display.classList.toggle("with-backdrop", prefs.showBackdrop);
     display.style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
     el("status").hidden = active && !prefs.showStatus;
@@ -165,13 +169,13 @@ function styleCaptions() {
 styleCaptions();
 function paint() {
     const lines = currentLines(result?.cues || [], result?.position || 0,
-        result ? Math.max(0, (performance.now() - result.stamp) / 1000) : 0, prefs.offset);
+        result ? Math.max(0, (performance.now() - result.stamp) / 1000) : 0, prefs.offset, (prefs.captionCount - 1) / 2);
     const lang = el("language").value;
     const caption = cue => (lang === "src" ? cue?.src : cue?.zh) || "";
-    el("previous").textContent = caption(lines.previous);
+    el("previous").textContent = lines.previous.map(caption).join("\n");
     el("subtitle").textContent = caption(lines.current);
     el("source").textContent = lang === "both" ? lines.current?.src || "" : "";
-    el("next").textContent = caption(lines.next);
+    el("next").textContent = lines.next.map(caption).join("\n");
 }
 function render(value) {
     result = active ? playbackAfterMatch(result, value) : null;

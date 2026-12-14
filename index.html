@@ -44,7 +44,7 @@
 <label>字幕语言 <select id="language"><option value="both">中英双语</option><option value="zh">中文</option><option value="src">原文</option></select></label></nav>
 <details id="settings"><summary>字幕与识别设置</summary><div class="controls">
 <label>字号 <input id="font" type="range" min="18" max="128" value="34"></label>
-<label><input id="showContext" type="checkbox" checked>显示上下文（上一句和下一句）</label>
+<label for="captionCount">字幕句数 <input id="captionCount" type="range" min="1" max="7" step="2" value="3"> <output id="captionCountLabel" for="captionCount">3句</output></label>
 <label>字幕颜色 <input id="color" type="color" value="#ffffff"></label>
 <label>描边 <input id="outline" type="checkbox" checked></label>
 <label><input id="showBackdrop" type="checkbox" checked>显示棕榈树背景图</label>
