@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PS5 与 Xbox 存档修改｜GTA6助手</title>
-    <meta name="description" content="按 PS5 或 Xbox Series X|S 查看 GTA VI 故事模式存档修改教程，了解各平台需要的工具、操作步骤和存档风险。">
+    <title>PS5 与 Xbox 游戏修改｜GTA6助手</title>
+    <meta name="description" content="按 PS5 或 Xbox Series X|S 查看 GTA VI 故事模式的存档修改、人物建模替换、添加特殊载具和特殊武器攻略。">
     <link rel="canonical" href="https://mangosteen.github.io/save-editor/">
     <link rel="stylesheet" href="../tabs.css">
     <link rel="stylesheet" href="../guides/guides.css">
@@ -19,19 +19,20 @@
     <a href="../map/">收集地图</a>
     <a href="../progress/zh/tracker/">收集进度</a>
     <a href="../cheats/">作弊码</a>
-    <a href="../guides/">必备攻略</a><a href="../save-editor/" aria-current="page">存档修改</a><a href="../rankings/">排行榜</a>
+    <a href="../guides/">必备攻略</a><a href="../save-editor/" aria-current="page">游戏修改</a><a href="../rankings/">排行榜</a>
   </nav>
 </header>
 <main><article>
-    <p class="warning"><strong>存档修改有风险，建议非专业玩家不要尝试。</strong></p>
-    <h1>GTA VI 故事模式存档修改</h1>
-    <p>PS5 和 Xbox Series X|S 均无需越狱。请选择你的主机，查看对应步骤。</p>
+    <p class="warning"><strong>修改有风险，建议非专业玩家不要尝试。</strong></p>
+    <h1>主机无需越狱</h1>
+    <p>选择主机类型和修改方式</p>
     <nav class="platform" aria-label="选择主机"><a href="#ps5">PS5</a><a href="#xbox">Xbox Series X|S</a></nav>
+    <nav class="topics" aria-label="选择攻略"><a href="#ps5">存档修改</a><a href="#ps5-model">人物建模替换</a><a href="#ps5-vehicles">添加特殊载具</a><a href="#ps5-weapons">特殊武器</a></nav>
     <section id="ps5">
         <h2>PS5 · 通过局域网传输</h2>
         <p>准备一台 Windows 10/11 电脑或 Mac，与 PS5 接入同一个家庭网络。下面的操作在电脑上的 Save Garage 中完成。工具需要联网，通过 GarlicSaves 解密存档，并在回传前重新加密。</p>
         <h3>1. 下载并打开 Save Garage</h3>
-        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-macos.dmg">下载 Mac 版（DMG）</a></div>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-macos.dmg">下载 Mac 版（DMG）</a></div>
         <p>Windows 双击安装包；Mac 打开 DMG，把 Save Garage 拖入「应用程序」。首次打开时，允许工具访问家庭网络。</p>
         <h3>2. 建立手动存档，连接主机</h3>
         <p>先在游戏内手动保存，记下存档槽位和时间，然后退出游戏。有 PS Plus 云备份的玩家，请确认云端保留了原档，并在测试期间关闭 GTA VI 的自动同步。</p>
@@ -47,14 +48,80 @@
         <p><strong>先等 Send back 页面确认新存档已准备好，且电脑上已有原档和备份。</strong> 如果仍在排队或提示备份失败，请保留 PS5 上的存档。</p>
         <figure><a href="send-back.png"><img loading="lazy" src="send-back.png" alt="Save Garage 的 Send back 界面，列出待回传的存档"></a><figcaption>核对待回传的槽位，并确认原档备份的位置。</figcaption></figure>
         <p>工具明确提示后，才在 PS5「设置 → 保存的数据和游戏／应用程序设置 → 保存的数据（PS5）→ 上传或从主机存储中删除」中删除本机的 GTA VI 存档。保留云端备份。</p>
-        <p>电脑上点 <b>Send save to PS5</b>，再到主机的「数据传输」选择 <b>Save Garage</b> 并开始传输。<strong>回传期间不要按 PS5 的电源键。</strong> 完成后打开游戏，手动载入修改的槽位验证。回传中断可在工具里点 <b>Send it again</b> 重试。</p>
+        <p>电脑上点 <b>Send save to PS5</b>，再到主机的「数据传输」选择 <b>Save Garage</b>，仅勾选 <b>User data</b> 后开始传输。<strong>回传期间不要按 PS5 的电源键。</strong> 完成后打开游戏，手动载入修改的槽位验证。回传中断可在工具里点 <b>Send it again</b> 重试。</p>
         <p>上游记录部分系统版本 14.40.00.05 的主机可以下载，但回传未能完成。<a href="https://github.com/NotHGM/save-garage/issues/126">查看兼容性反馈</a></p>
+    </section>
+    <section id="ps5-model">
+        <h2>PS5 · 人物建模替换</h2>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-macos.dmg">下载 Mac 版（DMG）</a></div>
+        <h3>1. 备份并选中测试槽</h3>
+        <p>在游戏内另建一个手动槽，记下时间并退出游戏。按<a href="#ps5">《存档修改》</a>配对 PS5，将这个槽下载到电脑，保留原档。在编辑器里按保存时间选中测试槽。</p>
+        <h3>2. 打开人物修改面板</h3>
+        <p>进入 <b>Edit → NPC swap</b>，开启 <b>Experimental options</b>。如果只想让主角看起来像另一位人物，在外观区选 Lucia 或 Jason，再从对应列表里挑选 NPC；剧情和声音仍属于原主角。要改变读档时加载的模型，继续下一步。</p>
+        <figure><a href="npc-swap.png"><img loading="lazy" src="npc-swap.png" alt="NPC swap 页顶部已开启 Experimental options"></a><figcaption>图 1 · 打开 Experimental options 后，即可选择人物。点击图片可放大。</figcaption></figure>
+        <h3>认人物：Mandy 和 Vicki</h3>
+        <p>下面两张是剧情中的 NPC，可对照脸型、发色和纹身认人。想给 Lucia 套用其中一位的外观，在 <b>Looks for Lucia</b> 选择同名人物，再点 <b>Use this look</b>。只改外观时，可直接跳到第 4 步保存回传。</p>
+        <div class="character-shots">
+            <figure><a href="mandy-story.webp"><img loading="lazy" src="mandy-story.webp" alt="Pipework 剧情中，棕色长发的 Mandy 站在厨房与 Jason 交谈"></a><figcaption><b>Mandy</b> · 在《Pipework》的厨房场景中，可以看清她的中分长发和脸型。</figcaption></figure>
+            <figure><a href="vicki-story.webp"><img loading="lazy" src="vicki-story.webp" alt="Vicki 在酒吧低下头，黑发中有红色挑染，腰侧有纹身"></a><figcaption><b>Vicki</b> · 留意额前的红色挑染，以及颈部、手臂和腰侧的纹身。</figcaption></figure>
+        </div>
+        <p>剧情截图来源：<a href="https://leonidainteractive.com/wiki/guides/gta-6-nudity/">Leonida Interactive</a>。点击图片可查看原图。</p>
+        <h3>3. 选择读档时加载的模型</h3>
+        <p>在同一页找到 <b>Advanced: Player model swap</b>。先记下 <b>The save loads in as</b> 后面的当前模型，再展开下拉框选择目标。保存前想撤销，可点 <b>Undo the model swap</b>。此功能仍在实验阶段，游戏可能忽略修改，也可能无法读档。</p>
+        <figure><a href="player-model.png"><img loading="lazy" src="player-model.png" alt="Advanced 面板显示当前模型 Lucia，下方有模型选择框"></a><figcaption>图 2 · 示例存档当前加载 Lucia。左下角的 Keep as it is 表示保留当前模型，展开后可选择替换目标。</figcaption></figure>
+        <h3>4. 回传并检查人物</h3>
+        <p>点 <b>Save edits</b>。确认电脑备份可用，按<a href="#ps5">《存档修改》</a>的步骤回传 PS5，仅勾选 <b>User data</b>。手动载入刚才记录的槽位，检查实际出现的人物。若读档失败或人物显示异常，恢复第 1 步保留的备份。</p>
+        <figure class="result-shot"><a href="mandy-ps5.webp"><img loading="lazy" src="mandy-ps5.webp" alt="玩家拍下的 PS5 画面：套用 Mandy 外观的人物穿着灰色背心站在室内"></a><figcaption><b>替换后的游戏画面 · PS5</b>　这位玩家在 Save Garage v1.59.5 中只给 Lucia 套用 Mandy 外观，回传后拍下了这张照片。可对照上面的剧情图检查脸和头发。<a href="https://github.com/NotHGM/save-garage/issues/337#issuecomment-7644890295">查看玩家原帖</a></figcaption></figure>
+    </section>
+    <section id="ps5-vehicles">
+        <h2>PS5 · 添加特殊载具</h2>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-macos.dmg">下载 Mac 版（DMG）</a></div>
+        <h3>飞机图鉴</h3>
+        <p>这三张是 Save Garage 载具目录使用的 GTA VI 图片，点击可查看来源大图。</p>
+        <div class="aircraft-gallery">
+            <figure><a href="https://gta.wiki/w/File:P996LAZER-GTAVI-FrontQuarter.png"><img loading="lazy" src="lazer-320.webp" alt="P-996 LAZER 战斗机"></a><figcaption><b>P-996 LAZER 战斗机</b><br>图源：GTA Wiki · Monkeypolice188</figcaption></figure>
+            <figure><a href="https://gta.wiki/w/File:BuzzardAttackChopper-GTAVI-Trailer2.png"><img loading="lazy" src="buzzard-320.webp" alt="Buzzard 直升机"></a><figcaption><b>Buzzard 直升机</b><br>图源：GTA Wiki · Bmxm</figcaption></figure>
+            <figure><a href="https://gta.wiki/w/File:Cargobob-GTAVI-FrontQuarter.png"><img loading="lazy" src="cargobob-320.webp" alt="Cargobob 运输直升机"></a><figcaption><b>Cargobob 运输直升机</b><br>图源：GTA Wiki · Monkeypolice188</figcaption></figure>
+        </div>
+        <p><b>想在游戏里叫出战斗机？</b> 在 <b>Garage → Add a car</b> 开启 <b>Experimental</b>，搜索 <b>P-996 LAZER</b>。勾选 <b>Call it with ScooterBrothers</b>，记下借用的汽车名（例如 Banshee）。回传测试槽后，在空旷处打开游戏手机，按这个汽车名叫飞机。上游有玩家在 PS5 用这种方式叫出并驾驶了 LAZER。</p>
+        <p>下面以犀牛坦克为例，演示 <b>Special vehicles</b> 列表的添加流程。</p>
+        <h3>1. 备份并选中测试槽</h3>
+        <p>在游戏内另建一个手动槽，记下时间并退出游戏。按<a href="#ps5">《存档修改》</a>配对 PS5，将这个槽下载到电脑，保留原档。在编辑器里按保存时间选中测试槽。</p>
+        <h3>2. 找到犀牛坦克</h3>
+        <p>打开 <b>Garage → Edition &amp; Special</b>，找到 <b>Special vehicles</b>。以犀牛坦克为例，认准英文名 <b>Rhino Tank</b>。若 Add 按钮无法点击，按车库提示检查已拥有的车库是否有可用车位，以及存档是否已达 40 辆上限。</p>
+        <figure><a href="special-vehicles.png"><img loading="lazy" src="special-vehicles.png" alt="Special vehicles 列表中的 Rhino Tank、Brigade 和各自的 Add 按钮"></a><figcaption>图 1 · 在 Rhino Tank 卡片下方点 Add。Tested on PS5 是该车型的 PS5 验证记录。</figcaption></figure>
+        <h3>3. 加入车位并保存</h3>
+        <p>点坦克卡片上的 <b>Add</b>。核对车型下方的状态，显示 <b>Will be added</b> 后点 <b>Save edits</b>。若显示 <b>In this save</b>，表示存档已有这款车，可直接进游戏检查。</p>
+        <figure><a href="vehicle-queued.png"><img loading="lazy" src="vehicle-queued.png" alt="Rhino Tank 卡片已显示 Will be added"></a><figcaption>图 2 · 看到 Will be added 表示坦克已加入待保存列表，此时还需保存并回传。</figcaption></figure>
+        <h3>4. 回到游戏，在空旷处叫车</h3>
+        <p>确认电脑备份可用，按<a href="#ps5">《存档修改》</a>的步骤回传 PS5，仅勾选 <b>User data</b>。手动载入测试槽，到空停车场或开阔地，打开游戏手机的 <b>ScooterBrothers</b>，选择 Rhino Tank 叫车。坦克太大，从车库里直接开出容易卡住。</p>
+        <p>上游已在 PS5 验证犀牛坦克可以叫出。若送车时游戏崩溃，可在编辑器的 <b>Your garages</b> 中移除该车后重新回传，或恢复原档。</p>
+    </section>
+    <section id="ps5-weapons">
+        <h2>PS5 · 特殊武器</h2>
+        <p>以给 Lucia 添加 <b>Lyle’s H&amp;L .38</b> 为例。故事任务和收集活动里的特殊武器集中在 <b>Standout weapons</b>，同一处也能找到 <b>Little Friend W-10</b>。实际可选项目取决于当前存档。</p>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-macos.dmg">下载 Mac 版（DMG）</a></div>
+        <h3>1. 备份存档，找到武器页</h3>
+        <p>先在主机另存一个手动槽，记下时间并退出游戏。按<a href="#ps5">《存档修改》</a>配对 PS5，把这个槽下载到电脑并保留原档。在电脑上按时间选中测试槽，打开 <b>Edit → Guns and ammo</b>。</p>
+        <figure><a href="guns-and-ammo.png"><img loading="lazy" src="guns-and-ammo.png" alt="编辑器顶部选中 Guns and ammo，下方展示 Lucia 的弹药栏"></a><figcaption>先认准顶部的 Guns and ammo。继续向下找到 Add guns，开启 Experimental，再展开 Standout weapons。</figcaption></figure>
+        <h3>2. 按名称找到特殊版本</h3>
+        <p>找到 <b>Lyle’s H&amp;L .38</b> 并勾选。卡片大字是特殊版本名，小字是基础武器名。若列表提示 <b>These need their gun first</b>，先让对应角色在游戏中取得提示所列的基础武器，重新存档并下载后再选。</p>
+        <figure><a href="standout-list.png"><img loading="lazy" src="standout-list.png" alt="特殊武器列表里并排显示 Lyle’s H&amp;L .38 和 Little Friend W-10 的名称与图标"></a><figcaption>左边是 Lyle’s H&amp;L .38，右边是 Little Friend W-10。这两项都有上游玩家的 PS5 验证记录。</figcaption></figure>
+        <h3>3. 选择领取角色</h3>
+        <p>勾选后，在卡片下方的角色菜单选 <b>Lucia</b>。若想让两人都获得，查看这张卡是否提供 <b>Lucia and Jason</b>。卡片下方显示 <b>1 standout weapon picked</b> 时，点 <b>Save edits to this save</b>。</p>
+        <figure><a href="standout-lucia.png"><img loading="lazy" src="standout-lucia.png" alt="Lyle’s H&amp;L .38 已勾选，领取角色为 Lucia，底部显示已选一项"></a><figcaption>保存前核对三处：勾选标记、角色名 Lucia、已选数量 1。</figcaption></figure>
+        <h3>4. 回传，在游戏中核对</h3>
+        <p>确认电脑已备份原档，再按<a href="#ps5">《存档修改》</a>的回传步骤将测试槽送回 PS5。手动载入测试槽并切到 Lucia，查看她的 H&amp;L .38 当前使用的版本。这种添加方式会把特殊版本设为基础武器正在使用的外观。若要撤回整次修改，可恢复第 1 步保留的原档。</p>
+        <h3>火箭筒和榴弹发射器在哪里？</h3>
+        <p>在 <b>Guns and ammo → Add guns</b> 开启 <b>Experimental</b>，展开 <b>More guns</b>。在目标角色名下找 <b>Hauners H-AT</b>（火箭筒）或 <b>Deever Tech GLR40</b>（榴弹发射器），勾选后按上面的步骤保存并回传。</p>
+        <figure><a href="more-guns-launchers.png"><img loading="lazy" src="more-guns-launchers.png" alt="More guns 的 Lucia 列表：左侧已勾选 Hauners H-AT 火箭筒，右侧是 Deever Tech GLR40 榴弹发射器"></a><figcaption>Save Garage v1.61.0 示例界面。H-AT 使用通用图标，可按英文名辨认；GLR40 卡片带有武器缩略图。点击截图可放大。</figcaption></figure>
+        <p>读档后先检查对应角色的汽车后备厢。这两项属于实验功能，上游尚未确认 PS5 实机添加结果。</p>
     </section>
     <section id="xbox">
         <h2>Xbox Series X|S · 通过云存档同步</h2>
         <p>这是 Save Garage 的实验功能。需要 Windows 10/11 x64 电脑、Xbox 应用和联网的主机。Mac 版没有 Xbox 云存档入口。</p>
         <h3>1. 安装工具，用同一个账号登录</h3>
-        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.59.5/SaveGarage-1.59.5-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
         <p>在主机上手动保存、退出 GTA VI，等云同步完成。在电脑的 Xbox 应用中登录玩 GTA VI 的账号，再打开 Save Garage，选择 <b>Xbox Series X|S</b>。</p>
         <figure class="flow"><ol aria-label="Xbox 存档传输顺序"><li>Xbox 主机<br><strong>保存并退出</strong></li><li>Xbox 云存档<br><strong>等待同步</strong></li><li>Windows 电脑<br><strong>下载并备份</strong></li></ol><figcaption>下载方向如图；回传时由电脑写回云端，再由主机同步。</figcaption></figure>
         <h3>2. 核对账号，留一份原档</h3>
@@ -66,7 +133,73 @@
         <h3>4. 在主机验证，必要时恢复</h3>
         <p>先保持电脑工具开启。在 Xbox 上启动游戏，等云存档同步完成，载入刚才修改的槽位。若需要撤回，先退出游戏，再在本次工具会话中点 <b>Restore backup</b>，恢复发送前的存档。</p>
     </section>
-    <footer>安装包版本 v1.59.5。操作及截图来源于 NotHGM 的 Save Garage。<a href="https://github.com/NotHGM/save-garage/releases/latest">最新 Release</a> · <a href="https://github.com/NotHGM/save-garage#how-to-use-it">原版说明</a></footer>
+    <section id="xbox-model">
+        <h2>Xbox Series X|S · 人物建模替换</h2>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
+        <h3>1. 备份并选中测试槽</h3>
+        <p>在游戏内另建一个手动槽并退出，等云同步完成。用同一账号在 Windows 下载存档，点 <b>Save timestamped backup</b> 留一份带日期的备份。在编辑器里按保存时间选中测试槽。</p>
+        <h3>2. 打开人物修改面板</h3>
+        <p>进入 <b>Edit → NPC swap</b>，开启 <b>Experimental options</b>。如果只想让主角看起来像另一位人物，在外观区选 Lucia 或 Jason，再从对应列表里挑选 NPC；剧情和声音仍属于原主角。要改变读档时加载的模型，继续下一步。</p>
+        <figure><a href="npc-swap.png"><img loading="lazy" src="npc-swap.png" alt="NPC swap 页顶部已开启 Experimental options"></a><figcaption>图 1 · 打开 Experimental options 后，即可选择人物。点击图片可放大。</figcaption></figure>
+        <h3>认人物：Mandy 和 Vicki</h3>
+        <p>下面两张是剧情中的 NPC，可对照脸型、发色和纹身认人。想给 Lucia 套用其中一位的外观，在 <b>Looks for Lucia</b> 选择同名人物，再点 <b>Use this look</b>。只改外观时，可直接跳到第 4 步保存回传。</p>
+        <div class="character-shots">
+            <figure><a href="mandy-story.webp"><img loading="lazy" src="mandy-story.webp" alt="Pipework 剧情中，棕色长发的 Mandy 站在厨房与 Jason 交谈"></a><figcaption><b>Mandy</b> · 在《Pipework》的厨房场景中，可以看清她的中分长发和脸型。</figcaption></figure>
+            <figure><a href="vicki-story.webp"><img loading="lazy" src="vicki-story.webp" alt="Vicki 在酒吧低下头，黑发中有红色挑染，腰侧有纹身"></a><figcaption><b>Vicki</b> · 留意额前的红色挑染，以及颈部、手臂和腰侧的纹身。</figcaption></figure>
+        </div>
+        <p>剧情截图来源：<a href="https://leonidainteractive.com/wiki/guides/gta-6-nudity/">Leonida Interactive</a>。点击图片可查看原图。</p>
+        <h3>3. 选择读档时加载的模型</h3>
+        <p>在同一页找到 <b>Advanced: Player model swap</b>。先记下 <b>The save loads in as</b> 后面的当前模型，再展开下拉框选择目标。保存前想撤销，可点 <b>Undo the model swap</b>。此功能仍在实验阶段，游戏可能忽略修改，也可能无法读档。</p>
+        <figure><a href="player-model.png"><img loading="lazy" src="player-model.png" alt="Advanced 面板显示当前模型 Lucia，下方有模型选择框"></a><figcaption>图 2 · 示例存档当前加载 Lucia。左下角的 Keep as it is 表示保留当前模型，展开后可选择替换目标。</figcaption></figure>
+        <h3>4. 回传并检查人物</h3>
+        <p>点 <b>Save edits</b>。保持游戏关闭，在 Windows 点 <b>Send to Xbox</b>，然后启动主机游戏，等云同步完成。手动载入刚才记录的槽位，检查实际出现的人物。若读档失败或人物显示异常，恢复第 1 步保留的备份。</p>
+        <figure class="result-shot"><a href="mandy-ps5.webp"><img loading="lazy" src="mandy-ps5.webp" alt="玩家拍下的 PS5 画面：套用 Mandy 外观的人物穿着灰色背心站在室内"></a><figcaption><b>替换后的游戏画面 · PS5</b>　这位玩家在 Save Garage v1.59.5 中只给 Lucia 套用 Mandy 外观，回传后拍下了这张照片。可对照上面的剧情图检查脸和头发。<a href="https://github.com/NotHGM/save-garage/issues/337#issuecomment-7644890295">查看玩家原帖</a></figcaption></figure>
+    </section>
+    <section id="xbox-vehicles">
+        <h2>Xbox Series X|S · 添加特殊载具</h2>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
+        <h3>飞机图鉴</h3>
+        <p>这三张是 Save Garage 载具目录使用的 GTA VI 图片，点击可查看来源大图。</p>
+        <div class="aircraft-gallery">
+            <figure><a href="https://gta.wiki/w/File:P996LAZER-GTAVI-FrontQuarter.png"><img loading="lazy" src="lazer-320.webp" alt="P-996 LAZER 战斗机"></a><figcaption><b>P-996 LAZER 战斗机</b><br>图源：GTA Wiki · Monkeypolice188</figcaption></figure>
+            <figure><a href="https://gta.wiki/w/File:BuzzardAttackChopper-GTAVI-Trailer2.png"><img loading="lazy" src="buzzard-320.webp" alt="Buzzard 直升机"></a><figcaption><b>Buzzard 直升机</b><br>图源：GTA Wiki · Bmxm</figcaption></figure>
+            <figure><a href="https://gta.wiki/w/File:Cargobob-GTAVI-FrontQuarter.png"><img loading="lazy" src="cargobob-320.webp" alt="Cargobob 运输直升机"></a><figcaption><b>Cargobob 运输直升机</b><br>图源：GTA Wiki · Monkeypolice188</figcaption></figure>
+        </div>
+        <p><b>想在游戏里叫出战斗机？</b> 在 <b>Garage → Add a car</b> 开启 <b>Experimental</b>，搜索 <b>P-996 LAZER</b>。勾选 <b>Call it with ScooterBrothers</b>，记下借用的汽车名（例如 Banshee）。回传测试槽后，在空旷处打开游戏手机，按这个汽车名叫飞机。上游收到过 Xbox 玩家叫出 LAZER 的反馈，也记录过送达时游戏崩溃的情况。</p>
+        <p>下面以犀牛坦克为例，演示 <b>Special vehicles</b> 列表的添加流程。</p>
+        <h3>1. 备份并选中测试槽</h3>
+        <p>在游戏内另建一个手动槽并退出，等云同步完成。用同一账号在 Windows 下载存档，点 <b>Save timestamped backup</b> 留一份带日期的备份。在编辑器里按保存时间选中测试槽。</p>
+        <h3>2. 找到犀牛坦克</h3>
+        <p>打开 <b>Garage → Edition &amp; Special</b>，找到 <b>Special vehicles</b>。以犀牛坦克为例，认准英文名 <b>Rhino Tank</b>。若 Add 按钮无法点击，按车库提示检查已拥有的车库是否有可用车位，以及存档是否已达 40 辆上限。</p>
+        <figure><a href="special-vehicles.png"><img loading="lazy" src="special-vehicles.png" alt="Special vehicles 列表中的 Rhino Tank、Brigade 和各自的 Add 按钮"></a><figcaption>图 1 · 在 Rhino Tank 卡片下方点 Add。Tested on PS5 是该车型的 PS5 验证记录。</figcaption></figure>
+        <h3>3. 加入车位并保存</h3>
+        <p>点坦克卡片上的 <b>Add</b>。核对车型下方的状态，显示 <b>Will be added</b> 后点 <b>Save edits</b>。若显示 <b>In this save</b>，表示存档已有这款车，可直接进游戏检查。</p>
+        <figure><a href="vehicle-queued.png"><img loading="lazy" src="vehicle-queued.png" alt="Rhino Tank 卡片已显示 Will be added"></a><figcaption>图 2 · 看到 Will be added 表示坦克已加入待保存列表，此时还需保存并回传。</figcaption></figure>
+        <h3>4. 回到游戏，在空旷处叫车</h3>
+        <p>保持游戏关闭，在 Windows 点 <b>Send to Xbox</b>，然后启动主机游戏，等云同步完成。手动载入测试槽，到空停车场或开阔地，打开游戏手机的 <b>ScooterBrothers</b>，选择 Rhino Tank 叫车。坦克太大，从车库里直接开出容易卡住。</p>
+        <p>上游的犀牛坦克叫车记录来自 PS5，Xbox 的结果请在测试槽中核对。若送车时游戏崩溃，可在编辑器的 <b>Your garages</b> 中移除该车后重新回传，或恢复原档。</p>
+    </section>
+    <section id="xbox-weapons">
+        <h2>Xbox Series X|S · 特殊武器</h2>
+        <p>以给 Lucia 添加 <b>Lyle’s H&amp;L .38</b> 为例。故事任务和收集活动里的特殊武器集中在 <b>Standout weapons</b>，同一处也能找到 <b>Little Friend W-10</b>。实际可选项目取决于当前存档。</p>
+        <div class="downloads"><a href="https://github.com/NotHGM/save-garage/releases/download/v1.61.0/SaveGarage-1.61.0-windows-x64-setup.exe">下载 Windows 版（x64）</a></div>
+        <h3>1. 备份存档，找到武器页</h3>
+        <p>先在主机另存一个手动槽，退出游戏并等云同步完成。按<a href="#xbox">《存档修改》</a>用 Windows 下载云存档，点 <b>Save timestamped backup</b> 留一份带日期的备份。在电脑上按时间选中测试槽，打开 <b>Edit → Guns and ammo</b>。</p>
+        <figure><a href="guns-and-ammo.png"><img loading="lazy" src="guns-and-ammo.png" alt="编辑器顶部选中 Guns and ammo，下方展示 Lucia 的弹药栏"></a><figcaption>先认准顶部的 Guns and ammo。继续向下找到 Add guns，开启 Experimental，再展开 Standout weapons。</figcaption></figure>
+        <h3>2. 按名称找到特殊版本</h3>
+        <p>找到 <b>Lyle’s H&amp;L .38</b> 并勾选。卡片大字是特殊版本名，小字是基础武器名。若列表提示 <b>These need their gun first</b>，先让对应角色在游戏中取得提示所列的基础武器，重新存档并下载后再选。</p>
+        <figure><a href="standout-list.png"><img loading="lazy" src="standout-list.png" alt="特殊武器列表里并排显示 Lyle’s H&amp;L .38 和 Little Friend W-10 的名称与图标"></a><figcaption>左边是 Lyle’s H&amp;L .38，右边是 Little Friend W-10。这两项都有上游玩家的 PS5 验证记录。</figcaption></figure>
+        <h3>3. 选择领取角色</h3>
+        <p>勾选后，在卡片下方的角色菜单选 <b>Lucia</b>。若想让两人都获得，查看这张卡是否提供 <b>Lucia and Jason</b>。卡片下方显示 <b>1 standout weapon picked</b> 时，点 <b>Save edits to this save</b>。</p>
+        <figure><a href="standout-lucia.png"><img loading="lazy" src="standout-lucia.png" alt="Lyle’s H&amp;L .38 已勾选，领取角色为 Lucia，底部显示已选一项"></a><figcaption>保存前核对三处：勾选标记、角色名 Lucia、已选数量 1。</figcaption></figure>
+        <h3>4. 回传，在游戏中核对</h3>
+        <p>保持主机游戏关闭，在 Windows 点 <b>Send to Xbox</b>。写回完成后启动游戏，等待云同步。手动载入测试槽并切到 Lucia，查看她的 H&amp;L .38 当前使用的版本。这种添加方式会把特殊版本设为基础武器正在使用的外观。若要撤回整次修改，可恢复第 1 步保留的原档。</p>
+        <h3>火箭筒和榴弹发射器在哪里？</h3>
+        <p>在 <b>Guns and ammo → Add guns</b> 开启 <b>Experimental</b>，展开 <b>More guns</b>。在目标角色名下找 <b>Hauners H-AT</b>（火箭筒）或 <b>Deever Tech GLR40</b>（榴弹发射器），勾选后按上面的步骤保存并回传。</p>
+        <figure><a href="more-guns-launchers.png"><img loading="lazy" src="more-guns-launchers.png" alt="More guns 的 Lucia 列表：左侧已勾选 Hauners H-AT 火箭筒，右侧是 Deever Tech GLR40 榴弹发射器"></a><figcaption>Save Garage v1.61.0 示例界面。H-AT 使用通用图标，可按英文名辨认；GLR40 卡片带有武器缩略图。点击截图可放大。</figcaption></figure>
+        <p>读档后先检查对应角色的汽车后备厢。这两项属于实验功能，上游尚未确认 PS5 实机添加结果。</p>
+    </section>
+    <footer>安装包版本 v1.61.0。编辑器操作截图使用示例存档数据。<a href="https://github.com/NotHGM/save-garage/releases/latest">最新 Release</a> · <a href="https://github.com/NotHGM/save-garage#how-to-use-it">原版说明</a></footer>
 </article></main>
 <script src="./platform.js"></script>
 </body></html>
