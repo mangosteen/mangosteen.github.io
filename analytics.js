@@ -1,3 +1,65 @@
+// Install before the application modules, including on browsers that cannot parse them.
+(function () {
+    if (location.origin !== "https://mangosteen.github.io") return;
+    var seen = Object.create(null), count = 0;
+
+    function clean(value) {
+        return String(value || "")
+            .replace(/(?:https?|blob|file|data):\S+|[^\s@]+@[^\s@]+/gi, "[redacted]")
+            .replace(/(?:[A-Za-z]:)?[\\/](?!O(?:\s|$))\S+|[?#]\S+|\S+\.(?:zip|sav)\b/gi, "[path]")
+            .replace(/(?:token|password|key|secret)\s*[:=]\s*\S+|[\w-]{32,}/gi, "[redacted]")
+            .replace(/[\u0000-\u001f]/g, " ").slice(0, 200);
+    }
+
+    function report(kind, error, event) {
+        try {
+            if (count >= 20 || navigator.onLine === false) return;
+            var name = clean(error && error.name).slice(0, 60);
+            var message = clean(error && error.message || error);
+            if (!name) name = (message.match(/\b\w+Error\b/) || [""])[0];
+            var ua = navigator.userAgent;
+            var os = ua.match(/(?:Android|Windows NT|Mac OS X|CPU OS|iPhone OS) [\d._]+/);
+            var browser = ua.match(/(?:Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
+                ua.match(/(?:Chrome|Version)\/[\d.]+/);
+            var frames = String(error && error.stack || "")
+                .match(/[\w.-]+\.(?:m?js|html):\d+(?::\d+)?/g) || [];
+            if (event && event.filename) {
+                var file = clean(event.filename.split(/[?#]/)[0].split("/").pop());
+                frames.unshift(file + ":" + event.lineno + ":" + event.colno);
+            }
+            var source = frames.slice(0, 4).join(" ").slice(0, 160);
+            var key = JSON.stringify([kind, name, message, source]);
+            if (seen[key]) return;
+            seen[key] = true;
+            count++;
+            var version = document.getElementById("appVersion");
+            var data = {
+                kind:kind, name:name, message:message, source:source,
+                page:location.pathname.slice(0, 100), build:version && version.textContent || "",
+                browser:[os && os[0], browser && browser[0]].join(" ").trim().slice(0, 120)
+            };
+            var url = "https://ioctl.top/error_collect?e=" + encodeURIComponent(JSON.stringify(data));
+            fetch(url, {mode:"no-cors", credentials:"omit", cache:"no-store",
+                referrerPolicy:"no-referrer", keepalive:true}).catch(function () {});
+        } catch (_) { /* Reporting must never break the app or report itself. */ }
+    }
+
+    window.reportAppError = report;
+    window.addEventListener("error", function (event) {
+        if (event.target === window) {
+            if (event.message !== "Script error.") report("error", event.error || event.message, event);
+        } else if (event.target && /^(SCRIPT|LINK)$/.test(event.target.tagName)) {
+            var url = event.target.src || event.target.href || "";
+            if (url.indexOf(location.origin + "/") === 0) {
+                report("resource", url.split(/[?#]/)[0].split("/").pop());
+            }
+        }
+    }, true);
+    window.addEventListener("unhandledrejection", function (event) {
+        report("rejection", event.reason);
+    });
+})();
+
 if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
     const measurementId = "G-KHYK6GVMPN";
     window.dataLayer = window.dataLayer || [];

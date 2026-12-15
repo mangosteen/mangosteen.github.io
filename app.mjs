@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "646f671de6";
+const appVersion = "c46ebbe638";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -194,6 +194,7 @@ function cancelRetry() {
     retryTimer = undefined;
 }
 function showError(error) {
+    if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", error);
     diagnosis.event("error", {name:error.name, message:error.message});
     active = false;
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
@@ -296,7 +297,10 @@ async function refresh() {
         try {
             Object.assign(files, await getFiles(police));
             libraries = [...libraries, "police"];
-        } catch { el("policeStatus").textContent = "警用包文件缺失，请重新导入。"; }
+        } catch (error) {
+            window.reportAppError?.("police-storage", error);
+            el("policeStatus").textContent = "警用包文件缺失，请重新导入。";
+        }
     }
     if (!policeWorker) {
         el("downloadPolice").disabled = !files;
@@ -357,13 +361,17 @@ function installBase(file) {
         el("install").disabled = el("importBase").disabled = false;
         el("progress").textContent = "";
     }
-    worker.onerror = error => { finish(); status(error.message); };
+    worker.onerror = error => {
+        window.reportAppError?.("base-worker", error, error);
+        finish(); status(error.message);
+    };
     worker.onmessage = async ({data}) => {
         if (data.done) {
             localStorage.removeItem("baseDownload");
             finish(); await session.update(false, false);
             try { await refresh(); } catch (e) { showError(e); }
         } else if (data.error) {
+            window.reportAppError?.("base-install", data.error);
             if (data.quotaExhausted) localStorage.removeItem("baseDownload");
             finish();
             el("baseNotice").textContent = data.error;
@@ -394,7 +402,10 @@ if ("serviceWorker" in navigator) {
                 offlineStatus(); channel.port1.close();
             };
             reg.active?.postMessage("check-shell", [channel.port2]);
-        }).catch(() => offlineStatus());
+        }).catch(error => {
+            window.reportAppError?.("service-worker", error);
+            offlineStatus();
+        });
 }
 async function readPoliceSlice(file, start, end) {
     const slice = file.slice(start, end);
@@ -431,7 +442,10 @@ function managePolice(command) {
     el("downloadPolice").disabled = true; el("importPolice").disabled = Boolean(command.file || command.remove);
     el("pausePolice").hidden = Boolean(command.remove);
     el("policeStatus").textContent = "正在准备…";
-    worker.onerror = e => { if (!finish()) el("policeStatus").textContent = e.message; };
+    worker.onerror = e => {
+        window.reportAppError?.("police-worker", e, e);
+        if (!finish()) el("policeStatus").textContent = e.message;
+    };
     worker.onmessage = async ({data}) => {
         if (data.read) {
             const {start, end, port} = data.read;
@@ -448,6 +462,8 @@ function managePolice(command) {
         if (data.status) { el("policeStatus").textContent = data.status; return; }
         if (finish()) return;
         if (data.error) {
+            const action = command.file ? "import" : command.remove ? "remove" : "download";
+            if (data.error !== "已暂停") window.reportAppError?.("police-" + action, data.error);
             el("policeStatus").textContent = data.error +
                 (command.file || command.remove || data.error === "已暂停" ? "" : "；也可下载 ZIP 后导入。");
             return;
@@ -499,9 +515,13 @@ const requirements = [
 ];
 const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
 if (missing.length) {
+    window.reportAppError?.("unsupported", missing.join("、"));
     el("install").disabled = el("importBase").disabled = true;
     status("当前浏览器缺少：" + missing.join("、"));
 } else {
     el("importPolice").disabled = false;
-    refresh().then(resumeDownload).catch(e => { el("install").textContent = "修复基础包"; status(e.message); });
+    refresh().then(resumeDownload).catch(e => {
+        window.reportAppError?.("startup", e);
+        el("install").textContent = "修复基础包"; status(e.message);
+    });
 }
