@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "dd80802b34";
+const appVersion = "646f671de6";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -396,6 +396,21 @@ if ("serviceWorker" in navigator) {
             reg.active?.postMessage("check-shell", [channel.port2]);
         }).catch(() => offlineStatus());
 }
+async function readPoliceSlice(file, start, end) {
+    const slice = file.slice(start, end);
+    try {
+        return await slice.arrayBuffer();
+    } catch (error) {
+        if (error.name !== "NotReadableError") throw error;
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsArrayBuffer(file.slice(start, end));
+        });
+    }
+}
+
 function managePolice(command) {
     if (policeWorker || (!files && !command.file && !command.remove)) return;
     el("removePolice").hidden = true;
@@ -403,6 +418,7 @@ function managePolice(command) {
     policeWorker = worker;
     const finish = () => {
         worker.terminate(); policeWorker = null;
+        if (command.file) el("importPolice").value = "";
         el("removePolice").hidden = false; el("pausePolice").hidden = true;
         el("downloadPolice").disabled = !files; el("importPolice").disabled = false;
         if (pendingPoliceFile) {
@@ -417,21 +433,34 @@ function managePolice(command) {
     el("policeStatus").textContent = "正在准备…";
     worker.onerror = e => { if (!finish()) el("policeStatus").textContent = e.message; };
     worker.onmessage = async ({data}) => {
+        if (data.read) {
+            const {start, end, port} = data.read;
+            try {
+                const bytes = await readPoliceSlice(command.file, start, end);
+                if (bytes.byteLength !== end - start) throw Error("ZIP 读取不完整");
+                port.postMessage({bytes}, [bytes]);
+            } catch (error) {
+                port.postMessage({error:"无法读取本地 ZIP（" + error.name +
+                    "）。请确认已完整下载并保存到本机，重新选择文件，导入期间请勿移动文件。"});
+            }
+            return;
+        }
         if (data.status) { el("policeStatus").textContent = data.status; return; }
         if (finish()) return;
         if (data.error) {
-            el("policeStatus").textContent = data.error + "；也可下载 ZIP 后导入。";
+            el("policeStatus").textContent = data.error +
+                (command.file || command.remove || data.error === "已暂停" ? "" : "；也可下载 ZIP 后导入。");
             return;
         }
         localStorage.removeItem("policeDownload");
         el("policeStatus").textContent = command.remove ? "已卸载" : "警用包已就绪";
         await session.update(false, false); await refresh();
     };
-    worker.postMessage({busy:audioBusy}); worker.postMessage(command);
+    worker.postMessage({busy:audioBusy});
+    worker.postMessage(command.file ? {fileSize:command.file.size} : command);
 }
 el("importPolice").onchange = e => {
     const file = e.target.files[0];
-    e.target.value = "";
     if (!file) return;
     localStorage.removeItem("policeDownload");
     if (policeWorker) {

@@ -35,6 +35,36 @@ async function download(root, manifest) {
     } finally { disk.close(); }
     return handle.getFile();
 }
+// Keep the selected File in the page. Only transfer bounded slices to this worker.
+function localArchive(size, chunkSize) {
+    function read(start, end) {
+        controller.signal.throwIfAborted();
+        return new Promise((resolve, reject) => {
+            const {port1, port2} = new MessageChannel();
+            port1.onmessage = ({data}) => {
+                port1.close();
+                if (data.error) reject(Error(data.error));
+                else resolve(data.bytes);
+            };
+            postMessage({read:{start, end, port:port2}}, [port2]);
+        });
+    }
+    return {size, slice(start, end) {
+        end = Math.min(end, size);
+        return {
+            arrayBuffer:() => read(start, end),
+            stream:() => new ReadableStream({
+                async pull(stream) {
+                    if (start >= end) return stream.close();
+                    const next = Math.min(start + chunkSize, end);
+                    stream.enqueue(new Uint8Array(await read(start, next)));
+                    start = next;
+                }
+            })
+        };
+    }};
+}
+
 async function unpack(root, archive, manifest) {
     const entries = await zipEntries(archive);
     for (const file of manifest.files) {
@@ -75,7 +105,10 @@ async function unpack(root, archive, manifest) {
             if (offset !== file.size) throw Error("ZIP 文件不完整：" + name);
             if (disk.getSize() !== offset) disk.truncate(offset);
             disk.flush();
-        } finally { await reader?.cancel(); disk.close(); }
+        } finally {
+            disk.close();
+            await reader?.cancel().catch(() => {});
+        }
     }
 }
 self.onmessage = async ({data}) => {
@@ -97,7 +130,7 @@ self.onmessage = async ({data}) => {
                 return;
             }
             const targets = manifest.files.map(f => [f.sha256, f.size]);
-            if (!data.file) targets.push([manifest.version + ".zip", manifest.zipSize]);
+            if (data.fileSize === undefined) targets.push([manifest.version + ".zip", manifest.zipSize]);
             let remaining = 0;
             for (const [name, size] of targets) {
                 let existing = 0;
@@ -106,8 +139,10 @@ self.onmessage = async ({data}) => {
                 remaining += Math.max(0, size - existing);
             }
             if (await lacksStorageSpace(remaining))
-                throw Error("存储空间不足，请释放空间或从本地 ZIP 导入");
-            const zip = data.file || await download(root, manifest);
+                throw Error(data.fileSize === undefined ? "存储空间不足，请释放空间或从本地 ZIP 导入"
+                    : "存储空间不足，请释放空间后重新导入");
+            const zip = data.fileSize === undefined ? await download(root, manifest)
+                : localArchive(data.fileSize, manifest.chunkSize);
             await unpack(root, zip, manifest);
             const files = await getFiles(manifest);
             const worker = await openEngine(files, 11025, 1, ["police"], controller.signal);
