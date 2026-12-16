@@ -1,3 +1,4 @@
+import {requestBase} from "./base-archive.mjs";
 import {digest} from "./install.mjs";
 import {zipEntries} from "./zip.mjs";
 
@@ -47,9 +48,7 @@ export function applyDelta(source, program, size) {
 }
 
 export async function fetchPatch(patch, url) {
-    const response = await fetch(new URL(patch.url, url), {credentials:"omit"});
-    if (!response.ok) throw Error("电台补丁下载失败，请重试");
-    const bytes = await response.arrayBuffer();
+    const bytes = await requestBase(new URL(patch.url, url), "电台补丁", "chunk");
     if (bytes.byteLength !== patch.size || await digest(bytes) !== patch.sha256)
         throw Error("电台补丁校验失败，请重试");
     return zipEntries(new Blob([bytes]));

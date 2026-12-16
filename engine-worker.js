@@ -20,14 +20,18 @@ async function loadEngine() {
     }
 }
 
+let stage;
 async function start({files, rate, channels, libraries}) {
+    stage = "加载引擎";
     engine = await createGameSub({wasmBinary: await loadEngine()});
+    stage = "挂载资源";
     for (const name of libraries) {
         engine.FS.mkdir("/" + name);
         const blobs = Object.entries(files).filter(([path]) => path.startsWith(name + "/"))
             .map(([path, data]) => ({name: path.split("/")[1], data}));
         engine.FS.mount(engine.WORKERFS, {blobs}, "/" + name);
     }
+    stage = "初始化识别库";
     session = new engine.Session(libraries, rate, channels);
 }
 self.onmessage = async ({data}) => {
@@ -36,9 +40,11 @@ self.onmessage = async ({data}) => {
             await start(data);
             postMessage({type: "ready"});
         } else if (data.type === "configure") {
+            stage = "配置识别";
             const {silence,gain,sensitivity,mic} = data.settings;
             session.configure(silence,gain,sensitivity,mic);
         } else if (data.type === "pcm") {
+            stage = "处理采样";
             const pcm = data.pcm;
             if (pcm.byteLength > capacity) {
                 engine._free(pcmPointer || 0);
@@ -55,5 +61,8 @@ self.onmessage = async ({data}) => {
             if (result && data.debug) result.log = session.diagnostics();
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
-    } catch (error) { postMessage({type: "error", message: String(error)}); }
+    } catch (error) {
+        postMessage({type:"error", stage, name:error?.name || "Error",
+            message:error?.message || String(error)});
+    }
 };

@@ -1,7 +1,12 @@
 import { InputGain } from "./input-gain.mjs";
 import { PcmQueue } from "./pcm-queue.mjs";
-import { openEngine } from "./engine-client.mjs";
-export async function capture(files, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis, onStage = () => {}) {
+import { engineError, openEngine } from "./engine-client.mjs";
+export async function capture(readFiles, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis, onStage = () => {}) {
+    let stage = "context";
+    function enter(next) {
+        stage = next;
+        onStage(stage);
+    }
     const ctx = new AudioContext();
     let stream, worker, node, watchdog;
     function close() {
@@ -16,24 +21,31 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         // Ask to resume within the caller's user gesture when Safari requires one.
         const resume = ctx.resume();
         resume.catch(() => {});
-        onStage("permission");
+        enter("permission");
         stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: {ideal:settings.mic === 3 ? 1 : 2},
             echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
         if (signal.aborted) { close(); return; }
-        onStage("audio");
+        enter("audio");
         if (ctx.state !== "running") {
-            await Promise.race([resume, new Promise((_, reject) =>
-                setTimeout(() => reject(new DOMException("浏览器暂停了麦克风", "AbortError")), 3000))]);
+            let timer;
+            try {
+                await Promise.race([resume, new Promise(resolve => { timer = setTimeout(resolve, 3000); })]);
+            } finally { clearTimeout(timer); }
+            if (signal.aborted) return;
+            if (ctx.state !== "running")
+                throw new DOMException("浏览器暂停了麦克风", "AbortError");
         }
-        onStage("worklet");
+        enter("worklet");
         await ctx.audioWorklet.addModule("./capture-worklet.js");
         const channels = Math.max(1, Math.min(2, stream.getAudioTracks()[0].getSettings().channelCount || 1));
         if (signal.aborted) return;
-        onStage("engine");
-        worker = await openEngine(files, ctx.sampleRate, channels, libraries, signal);
+        enter("engine");
+        const resources = await readFiles();
+        if (signal.aborted) return;
+        worker = await openEngine(resources, ctx.sampleRate, channels, libraries, signal);
         worker.postMessage({type:"configure", settings});
         if (signal.aborted) { close(); return; }
-        onStage("samples");
+        enter("samples");
         const source = ctx.createMediaStreamSource(stream);
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
         const interrupted = message => onError(new DOMException(message, "AbortError"));
@@ -69,7 +81,7 @@ export async function capture(files, libraries, signal, onResult, onError, perio
             send();
         };
         worker.onmessage = ({data}) => {
-            if (data.type === "error") return onError(Error(data.message));
+            if (data.type === "error") return onError(engineError(data));
             busy = false;
             if (data.result && diagnosis.recording) {
                 const {library, track, state, stage, position, matchMs, log} = data.result;
@@ -84,5 +96,10 @@ export async function capture(files, libraries, signal, onResult, onError, perio
         };
         worker.onerror = onError;
         stream.getAudioTracks()[0].onended = () => interrupted("麦克风已断开");
-    } catch (error) { close(); throw error; }
+    } catch (error) {
+        close();
+        if (error instanceof TypeError && !error.engineStage)
+            throw new TypeError("识别启动失败（" + stage + "）：" + error.message);
+        throw error;
+    }
 }

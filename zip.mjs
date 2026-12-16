@@ -10,7 +10,7 @@ export async function zipEntries(blob) {
         if (tail.getUint32(pos,true) === 0x06054b50 &&
             pos + 22 + tail.getUint16(pos + 20,true) === tail.byteLength) break;
     }
-    if (pos < 0) throw Error("ZIP 缺少中央目录");
+    if (pos < 0) throw Error("ZIP 缺少中央目录，请确认下载完整并选择原始 ZIP 文件");
     const start = tail.getUint32(pos + 16,true);
     const size = tail.getUint32(pos + 12,true);
     if (size > 1024 * 1024 || start + size > tailOffset + pos) throw Error("ZIP 目录无效");

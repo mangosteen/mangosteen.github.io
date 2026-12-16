@@ -3,18 +3,11 @@ import { getFiles, state, libraryIds, lacksStorageSpace } from "./storage.mjs";
 import {fetchPatch, restoreRadio} from "./radio-update.mjs";
 import { openEngine } from "./engine-client.mjs";
 
-import {archiveChunks, BaseQuotaError, downloadArchive, openBaseArchive} from "./base-archive.mjs";
+import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs";
 
-async function requestManifest(url) {
-    try {
-        const response = await fetch(url, {
-            cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000)
-        });
-        if (response.ok) return {manifest: await response.json(), url: response.url};
-    } catch {
-        // Network, timeout and unreadable response bodies use the same manual-download path.
-    }
-    throw new BaseQuotaError();
+function requestManifest(url) {
+    const label = url.startsWith("./") ? "站点基础包清单" : "镜像基础包清单";
+    return requestBase(url, label, "json");
 }
 
 async function install(archive, root) {
@@ -119,9 +112,7 @@ async function install(archive, root) {
                         if (value.offset === part.offset) return value.bytes;
                     }
                 }
-                const r = await fetch(new URL(part.sha256, chunkBase));
-                if (!r.ok) throw Error("下载中断，请重试");
-                return r.arrayBuffer();
+                return requestBase(new URL(part.sha256, chunkBase), "基础包分块", "chunk");
             }, size => {
                 complete += size;
                 postMessage({progress: complete / total});
@@ -139,17 +130,21 @@ async function install(archive, root) {
 }
 self.onmessage = async ({data}) => {
     try {
-        await navigator.locks.request("install-base", {ifAvailable:true}, async lock => {
-            if (!lock) throw Error("另一个页面正在安装基础包");
+        const installed = await navigator.locks.request("install-base", {ifAvailable:true}, async lock => {
+            if (!lock) return false;
             const root = await navigator.storage.getDirectory();
             try { await install(data?.file, root); }
             finally {
                 for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root.removeEntry(name); }
                 catch (e) { if (e.name !== "NotFoundError") throw e; }
             }
+            return true;
         });
-        postMessage({done:true});
+        postMessage(installed ? {done:true} : {busy:true});
     } catch (error) {
-        postMessage({quotaExhausted:error instanceof BaseQuotaError, error:error.name === "QuotaExceededError" ? "存储空间不足，请释放空间后重试" : error.message});
+        let message = error.message;
+        if (error.name === "QuotaExceededError") message = "存储空间不足，请释放空间后重试";
+        if (error.name === "UnknownError") message = "基础包处理暂时失败，请关闭其他任务后重试";
+        postMessage({stopDownload:error.stopDownload, name:error.name, error:message});
     }
 };

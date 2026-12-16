@@ -927,6 +927,7 @@ async function YI(path) {
     } catch (firstError) {
         const url = new URL(path, document.baseURI);
         url.searchParams.set("retry", "1");
+        await new Promise(resolve => setTimeout(resolve, 1000));
         try {
             return await new Promise((resolve, reject) => {
                 const request = new XMLHttpRequest();
@@ -943,8 +944,30 @@ async function YI(path) {
                 request.send();
             });
         } catch (retryError) {
-            throw Error(url.pathname + "，" + firstError + "，重试时" + retryError.message);
+            const label = path === HI ? "译文" : path.split("/").pop();
+            throw Error("地图 " + label + "，" + firstError + "，重试时" + retryError.message);
         }
     }
 }
-var XI={comics:`magazine`,"cafe-takeout":`street-food`,"food-and-drink":`bar`,"phone-store":`electronics`,parachuting:`base-jump`,"gang-compound":`gang-operation`,"vehicle-mod-shop":`pay-n-spray`},ZI={card:`collectible-card`,magazine:`magazine`,bookswap:`book-swap`,waink:`waink-curiosity`,food:`bar`,transport:`bus-stop`,safehouse:`safehouse`,fence:`fence`,loot:`yellow-loot-box`,watch:`luxury-watch`,easteregg:`easter-egg`},QI=e=>e.replace(/-\d+$/,``);function $I(e){let t=new Map;for(let n of e){let e=t.get(QI(n.id))??new Map;e.set(n.kind,(e.get(n.kind)??0)+1),t.set(QI(n.id),e)}return new Map([...t].map(([e,t])=>[e,[...t].sort((e,t)=>t[1]-e[1])[0][0]]))}function eL(e,t,n){let r=QI(e.id),i=XI[r]??(r.startsWith(`card-`)?`collectible-card`:r);if((!n||n.get(r)===void 0||n.get(r)===e.kind)&&t.has(i))return i;let a=ZI[e.kind];return a&&t.has(a)?a:null}async function tL(){let[e,t,n,r,i,a]=await Promise.all([YI(`data/categories.json`),YI(`data/locations.json`),YI(`data/places.json`),YI(`data/districts.json`),YI(`icons/pins/index.json`).catch(()=>[]),YI(HI)]),o=e=>a[e]?.[0]??hI(e);for(let t of e.kinds)t.name=o(t.name);for(let e of r)e.name=o(e.name);let s=Object.fromEntries(e.kinds.map(e=>[e.key,e])),c=new Set(i),{items:l,merged:u}=JI(t,n),d=l.filter(e=>s[e.kind]),f=$I(d),p=d.map(e=>({...e,originalName:e.name,name:o(e.name),type:e.type&&o(e.type),description:e.description&&o(e.description),service:e.service&&o(e.service),realLifeLabel:e.real_life&&o(e.real_life),area:e.area?.split(`, `).map(o).join(`、`),pin:eL(e,c,f),district:pF(e.x,e.y,r)})),m={},h={};for(let e of p)if(m[e.kind]=(m[e.kind]??0)+1,e.pin){let t=h[e.kind]??={};t[e.pin]=(t[e.pin]??0)+1}let g=Object.fromEntries(Object.entries(h).map(([e,t])=>[e,Object.entries(t).sort((e,t)=>t[1]-e[1])[0][0]])),_=e.kinds.filter(e=>m[e.key]);return{groups:e.groups.filter(e=>_.some(t=>t.group===e)),catBy:s,items:p,counts:m,kindPin:g,shownKinds:_,districts:r,defaultKinds:_.filter(e=>e.group!==`Places`).map(e=>e.key),merged:u}}`serviceWorker`in navigator&&navigator.serviceWorker.register(`./sw.js`);var nL=document.getElementById(`app`);try{let e=await tL();nL.replaceChildren(),fi(()=>qr(VI,{data:e}),nL)}catch(e){throw nL.innerHTML=`<p class="load-error">地图数据加载失败 (${String(e).replace(/</g,`&lt;`)}). 请刷新页面重试。</p>`,e}
+var XI={comics:`magazine`,"cafe-takeout":`street-food`,"food-and-drink":`bar`,"phone-store":`electronics`,parachuting:`base-jump`,"gang-compound":`gang-operation`,"vehicle-mod-shop":`pay-n-spray`},ZI={card:`collectible-card`,magazine:`magazine`,bookswap:`book-swap`,waink:`waink-curiosity`,food:`bar`,transport:`bus-stop`,safehouse:`safehouse`,fence:`fence`,loot:`yellow-loot-box`,watch:`luxury-watch`,easteregg:`easter-egg`},QI=e=>e.replace(/-\d+$/,``);function $I(e){let t=new Map;for(let n of e){let e=t.get(QI(n.id))??new Map;e.set(n.kind,(e.get(n.kind)??0)+1),t.set(QI(n.id),e)}return new Map([...t].map(([e,t])=>[e,[...t].sort((e,t)=>t[1]-e[1])[0][0]]))}function eL(e,t,n){let r=QI(e.id),i=XI[r]??(r.startsWith(`card-`)?`collectible-card`:r);if((!n||n.get(r)===void 0||n.get(r)===e.kind)&&t.has(i))return i;let a=ZI[e.kind];return a&&t.has(a)?a:null}async function tL(){let[e,t,n,r,i,a]=await Promise.all([YI(`data/categories.json`),YI(`data/locations.json`),YI(`data/places.json`),YI(`data/districts.json`),YI(`icons/pins/index.json`).catch(()=>[]),YI(HI)]),o=e=>a[e]?.[0]??hI(e);for(let t of e.kinds)t.name=o(t.name);for(let e of r)e.name=o(e.name);let s=Object.fromEntries(e.kinds.map(e=>[e.key,e])),c=new Set(i),{items:l,merged:u}=JI(t,n),d=l.filter(e=>s[e.kind]),f=$I(d),p=d.map(e=>({...e,originalName:e.name,name:o(e.name),type:e.type&&o(e.type),description:e.description&&o(e.description),service:e.service&&o(e.service),realLifeLabel:e.real_life&&o(e.real_life),area:e.area?.split(`, `).map(o).join(`、`),pin:eL(e,c,f),district:pF(e.x,e.y,r)})),m={},h={};for(let e of p)if(m[e.kind]=(m[e.kind]??0)+1,e.pin){let t=h[e.kind]??={};t[e.pin]=(t[e.pin]??0)+1}let g=Object.fromEntries(Object.entries(h).map(([e,t])=>[e,Object.entries(t).sort((e,t)=>t[1]-e[1])[0][0]])),_=e.kinds.filter(e=>m[e.key]);return{groups:e.groups.filter(e=>_.some(t=>t.group===e)),catBy:s,items:p,counts:m,kindPin:g,shownKinds:_,districts:r,defaultKinds:_.filter(e=>e.group!==`Places`).map(e=>e.key),merged:u}}`serviceWorker`in navigator&&navigator.serviceWorker.register(`./sw.js`);var nL=document.getElementById(`app`);async function startMap() {
+    window.removeEventListener("online", startMap);
+    nL.textContent = "正在加载地图数据…";
+    try {
+        const data = await tL();
+        nL.replaceChildren();
+        fi(() => qr(VI, {data}), nL);
+    } catch (error) {
+        window.reportAppError?.("error", error);
+        const notice = document.createElement("p");
+        notice.className = "load-error";
+        notice.setAttribute("role", "alert");
+        notice.textContent = "地图数据加载失败，请检查网络后重试。";
+        const retry = document.createElement("button");
+        retry.textContent = "重新加载地图";
+        retry.onclick = startMap;
+        notice.append(retry);
+        nL.replaceChildren(notice);
+        window.addEventListener("online", startMap, {once:true});
+    }
+}
+await startMap();

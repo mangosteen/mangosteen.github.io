@@ -43,7 +43,13 @@ async function unpack(root, archive, manifest) {
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
         const entry = entries.get(name);
-        if (!entry || entry.size !== file.size) throw Error("警用包版本或文件不匹配：" + name);
+        if (!entry) throw Error("警用包缺少 " + name + "，请选择完整的 " + manifest.version + " ZIP");
+        if (entry.size !== file.size)
+            throw Error(name + " 大小不符，请重新下载 " + manifest.version + " ZIP");
+    }
+    for (const file of manifest.files) {
+        const name = file.path.split("/")[1];
+        const entry = entries.get(name);
         const disk = await (await root.getFileHandle(file.sha256, {create:true})).createSyncAccessHandle();
         let reader;
         try {
@@ -134,6 +140,7 @@ self.onmessage = async ({data}) => {
         });
         postMessage({done:true});
     } catch (e) {
-        postMessage({error:controller.signal.aborted ? "已暂停" : String(e)});
+        const message = e.name === "UnknownError" ? "警用包处理暂时失败，请关闭其他任务后重试" : String(e);
+        postMessage({name:e.name, error:controller.signal.aborted ? "已暂停" : message});
     } finally { controller = null; }
 };
