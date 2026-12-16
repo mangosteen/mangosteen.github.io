@@ -5,11 +5,10 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "30c73754d4";
+const appVersion = "5de7eb879a";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
-let pendingPoliceFile;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
@@ -303,13 +302,9 @@ async function refresh() {
         }
     }
     if (!policeWorker) {
-        el("downloadPolice").disabled = !files;
         el("importPolice").disabled = false;
+        el("removePolice").hidden = !police && !localStorage.getItem("policeDownload");
     }
-    const downloadIntent = localStorage.getItem("policeDownload");
-    el("removePolice").hidden = !police && !downloadIntent;
-    el("downloadPolice").textContent = downloadIntent ? "继续下载" : police && police.version !== "police-v2.2.5.2" ? "更新警用包" : "下载警用包";
-    if (downloadIntent === "paused") el("policeStatus").textContent = "已暂停";
     el("usePoliceLabel").hidden = !police || !files;
     el("usePolice").checked = libraries.includes("police");
     el("radioIntro").hidden = Boolean(files);
@@ -423,7 +418,7 @@ async function readPoliceSlice(file, start, end) {
 }
 
 function managePolice(command) {
-    if (policeWorker || (!files && !command.file && !command.remove)) return;
+    if (policeWorker) return;
     el("removePolice").hidden = true;
     const worker = new Worker("./police-worker.mjs", {type:"module"});
     policeWorker = worker;
@@ -431,20 +426,15 @@ function managePolice(command) {
         worker.terminate(); policeWorker = null;
         if (command.file) el("importPolice").value = "";
         el("removePolice").hidden = false; el("pausePolice").hidden = true;
-        el("downloadPolice").disabled = !files; el("importPolice").disabled = false;
-        if (pendingPoliceFile) {
-            const file = pendingPoliceFile;
-            pendingPoliceFile = null;
-            managePolice({file});
-            return true;
-        }
+        el("importPolice").disabled = false;
     };
-    el("downloadPolice").disabled = true; el("importPolice").disabled = Boolean(command.file || command.remove);
+    el("importPolice").disabled = true;
     el("pausePolice").hidden = Boolean(command.remove);
     el("policeStatus").textContent = "正在准备…";
     worker.onerror = e => {
         window.reportAppError?.("police-worker", e, e);
-        if (!finish()) el("policeStatus").textContent = e.message;
+        finish();
+        el("policeStatus").textContent = e.message;
     };
     worker.onmessage = async ({data}) => {
         if (data.read) {
@@ -460,12 +450,11 @@ function managePolice(command) {
             return;
         }
         if (data.status) { el("policeStatus").textContent = data.status; return; }
-        if (finish()) return;
+        finish();
         if (data.error) {
-            const action = command.file ? "import" : command.remove ? "remove" : "download";
+            const action = command.file ? "import" : "remove";
             if (data.error !== "已暂停") window.reportAppError?.("police-" + action, data.error);
-            el("policeStatus").textContent = data.error +
-                (command.file || command.remove || data.error === "已暂停" ? "" : "；也可下载 ZIP 后导入。");
+            el("policeStatus").textContent = data.error;
             return;
         }
         localStorage.removeItem("policeDownload");
@@ -477,24 +466,10 @@ function managePolice(command) {
 }
 el("importPolice").onchange = e => {
     const file = e.target.files[0];
-    if (!file) return;
-    localStorage.removeItem("policeDownload");
-    if (policeWorker) {
-        pendingPoliceFile = file;
-        el("importPolice").disabled = true;
-        policeWorker.postMessage({pause:true});
-    } else managePolice({file});
+    if (file) managePolice({file});
 };
-el("downloadPolice").onclick = () => {
-    localStorage.setItem("policeDownload","active"); managePolice({});
-};
-el("pausePolice").onclick = () => {
-    localStorage.setItem("policeDownload","paused"); policeWorker?.postMessage({pause:true});
-};
-el("removePolice").onclick = async () => {
-    if (policeWorker) return;
-    localStorage.setItem("policeDownload","paused"); managePolice({remove:true});
-};
+el("pausePolice").onclick = () => policeWorker?.postMessage({pause:true});
+el("removePolice").onclick = () => managePolice({remove:true});
 el("usePolice").onchange = async e => {
     localStorage.setItem("usePolice",e.target.checked ? "on" : "off");
     await session.update(false,false); await refresh();
@@ -502,8 +477,6 @@ el("usePolice").onchange = async e => {
 function resumeDownload() {
     if (!files && !document.hidden && navigator.onLine && localStorage.getItem("baseDownload") === "active")
         el("install").click();
-    if (document.visibilityState === "visible" && navigator.onLine &&
-        localStorage.getItem("policeDownload") === "active") managePolice({});
 }
 window.addEventListener("online", resumeDownload);
 document.addEventListener("visibilitychange", resumeDownload);
