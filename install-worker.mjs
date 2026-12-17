@@ -1,5 +1,5 @@
 import { installFile, digest } from "./install.mjs";
-import { getFiles, state, libraryIds, lacksStorageSpace } from "./storage.mjs";
+import { getFiles, state, libraryIds, lacksStorageSpace, packFailure } from "./storage.mjs";
 import {fetchPatch, restoreRadio} from "./radio-update.mjs";
 import { openEngine } from "./engine-client.mjs";
 
@@ -11,9 +11,11 @@ function requestManifest(url) {
 }
 
 async function install(archive, root) {
+    context.stage = "manifest";
     let {manifest, url} = await requestManifest("./base/v2.2.5.2/manifest.json");
     let entries;
     if (archive) {
+        context.stage = "open ZIP";
         try { entries = await openBaseArchive(archive, manifest.files); }
         catch {
             const legacy = await requestManifest("./packs/base/manifest.json");
@@ -43,7 +45,9 @@ async function install(archive, root) {
     let patchEntries, repairEntries;
     const total = manifest.files.reduce((sum, f) => sum + f.size, 0);
     let complete = 0;
+    context.stage = "read state";
     const previous = await state("base");
+    context.stage = "check files";
     let remaining = total;
     for (const file of manifest.files) {
         try {
@@ -51,21 +55,32 @@ async function install(archive, root) {
             remaining -= Math.min(file.size, local.size);
         } catch (e) { if (e.name !== "NotFoundError") throw e; }
     }
-    if (await lacksStorageSpace(remaining))
+    if (await lacksStorageSpace(remaining, context))
         throw Error("剩余空间不足，请释放空间后重试");
     const reusable = new Map();
     for (const file of previous?.files || [])
         for (const chunk of file.chunks) reusable.set(chunk.sha256, {file, chunk});
     for (const file of manifest.files) {
         if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw Error("文件标识无效");
+        context.stage = "getFileHandle";
         const handle = await root.getFileHandle(file.sha256, {create:true});
+        context.stage = "createSyncAccessHandle";
         const disk = await handle.createSyncAccessHandle();
         let chunks, restored;
         try {
             await installFile(file, {
-                read: (b, at) => disk.read(b, {at}), write: (b, at) => disk.write(b, {at}),
-                truncate: n => { if (disk.getSize() !== n) disk.truncate(n); }, flush: () => disk.flush()
+                read(b, at) { context.stage = "read"; return disk.read(b, {at}); },
+                write(b, at) { context.stage = "write"; return disk.write(b, {at}); },
+                async truncate(n) {
+                    context.stage = "getSize";
+                    if (await disk.getSize() !== n) {
+                        context.stage = "truncate";
+                        await disk.truncate(n);
+                    }
+                },
+                flush() { context.stage = "flush"; return disk.flush(); }
             }, async part => {
+                context.stage = "load chunk";
                 const old = reusable.get(part.sha256);
                 if (old && old.file.sha256 !== file.sha256) {
                     try {
@@ -118,10 +133,16 @@ async function install(archive, root) {
                 complete += size;
                 postMessage({progress: complete / total});
             });
-        } finally { disk.close(); await chunks?.return(); }
+        } finally {
+            try { await disk.close(); }
+            catch (error) { context.stage = "close"; throw error; }
+            await chunks?.return();
+        }
     }
+    context.stage = "verify engine";
     const worker = await openEngine(await getFiles(manifest), 11025, 1, libraryIds);
     worker.terminate();
+    context.stage = "save state";
     if (previous && previous.version !== manifest.version) {
         const retired = await state("previousBase");
         if (retired) await state("retiredBase", retired);
@@ -129,12 +150,14 @@ async function install(archive, root) {
     }
     await state("base", manifest);
 }
+const context = {stage:"lock"};
 self.onmessage = async ({data}) => {
     try {
         const installed = await navigator.locks.request("install-base", {ifAvailable:true}, async lock => {
             if (!lock) return false;
+            context.stage = "getDirectory";
             const root = await navigator.storage.getDirectory();
-            try { await install(data?.file, root); }
+            try { await install(data?.file, root); context.stage = "cleanup"; }
             finally {
                 for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root.removeEntry(name); }
                 catch (e) { if (e.name !== "NotFoundError") throw e; }
@@ -145,8 +168,7 @@ self.onmessage = async ({data}) => {
     } catch (error) {
         let message = error.message;
         if (error.name === "QuotaExceededError") message = "存储空间不足，请释放空间后重试";
-        if (error.name === "UnknownError") message = "基础包处理暂时失败，请关闭其他任务后重试";
-        postMessage({stopDownload:error.stopDownload, name:error.name, error:message,
-            download:error.download});
+        if (error.name === "UnknownError") message = "基础包处理失败，请检查可用存储空间，或更新系统后重试";
+        postMessage({...packFailure(error, context), stopDownload:error.stopDownload, error:message});
     }
 };

@@ -56,7 +56,7 @@ export async function downloadArchive(url, root, name, onProgress) {
         try {
             stage = "打开写入";
             disk = await handle.createSyncAccessHandle();
-            disk.truncate(0);
+            await disk.truncate(0);
             for (;;) {
                 stage = "读取";
                 const {value, done} = await reader.read().catch(() => {
@@ -69,10 +69,10 @@ export async function downloadArchive(url, root, name, onProgress) {
                 onProgress?.(offset, total);
             }
             stage = "刷盘";
-            disk.flush();
+            await disk.flush();
             stage = "关闭";
         } finally {
-            disk?.close();
+            await disk?.close();
             await reader.cancel().catch(() => {});
         }
         stage = "获取文件";

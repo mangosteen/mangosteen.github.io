@@ -32,10 +32,22 @@ export async function getFiles(manifest) {
     return files;
 }
 
-export async function lacksStorageSpace(requiredBytes) {
+export async function lacksStorageSpace(requiredBytes, context) {
     const storage = navigator.storage;
     if (typeof storage.estimate !== "function") return false;
     const estimate = await storage.estimate().catch(() => null);
-    return estimate?.quota != null && estimate.usage != null &&
-        requiredBytes > estimate.quota - estimate.usage;
+    if (estimate?.quota == null || estimate.usage == null) return false;
+    const available = estimate.quota - estimate.usage;
+    if (context) {
+        const gib = available / 2 ** 30;
+        context.space = gib < 1 ? "<1GiB" : gib < 4 ? "1-4GiB" : ">=4GiB";
+    }
+    return requiredBytes > available;
+}
+
+export function packFailure(error, context) {
+    const stage = error.download || context.stage;
+    const detail = "[" + stage + " free=" + (context.space || "unknown") + "] " +
+        (error.message || error.name);
+    return {name:error.name, detail, stack:error.stack};
 }

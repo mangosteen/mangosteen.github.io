@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "27e88768a9";
+const appVersion = "b5ce74c496";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -307,7 +307,8 @@ async function holdVersion(version) {
     });
 }
 async function refresh() {
-    let base = await state("base");
+    const installed = await state("base");
+    let base = installed;
     if (base) {
         try {
             if (base.format !== 1) throw Error("基础包格式不兼容");
@@ -354,7 +355,7 @@ async function refresh() {
     offlineStatus();
     await sync();
     if (files) cleanupRetired().catch(() => {});
-
+    return Boolean(base && base === installed);
 }
 async function cleanupRetired() {
     await navigator.locks.request("install-base", {ifAvailable:true}, async writer => {
@@ -401,13 +402,16 @@ function installBase(file) {
         if (data.done) {
             localStorage.removeItem("baseDownload");
             finish(); await session.update(false, false);
-            try { await refresh(); } catch (e) { showError(e); }
+            try {
+                const ready = await refresh();
+                if (file && ready) el("progress").textContent = "基础包 ZIP 导入成功，已就绪";
+            } catch (e) { showError(e); }
         } else if (data.busy) {
             finish();
             status("另一个页面正在安装基础包，请等待安装完成后刷新");
         } else if (data.error) {
-            const message = data.download ? "[" + data.download + "] " + data.error : data.error;
-            window.reportAppError?.("base-install", {name:data.name, message});
+            const message = data.detail || data.error;
+            window.reportAppError?.("base-install", {name:data.name, message, stack:data.stack});
             if (data.stopDownload) localStorage.removeItem("baseDownload");
             finish();
             el("baseNotice").textContent = data.error;
@@ -495,7 +499,9 @@ function managePolice(command) {
         if (data.error) {
             const action = command.file ? "import" : "remove";
             if (data.error !== "已暂停")
-                window.reportAppError?.("police-" + action, {name:data.name, message:data.error});
+                window.reportAppError?.("police-" + action, {
+                    name:data.name, message:data.detail || data.error, stack:data.stack
+                });
             el("policeStatus").textContent = data.error;
             return;
         }
