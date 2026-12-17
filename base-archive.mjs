@@ -34,31 +34,54 @@ export async function requestBase(url, label, format) {
     }
 }
 
-export async function downloadArchive(url, handle, onProgress) {
-    const response = await requestBase(url, "基础包 ZIP", "stream");
-    if (!response.body) throw Error("基础包 ZIP 响应为空，请稍后重试");
-    const reader = response.body.getReader();
-    let disk;
-    const total = Number(response.headers.get("Content-Length"));
-    let offset = 0;
+function progressBucket(offset, total) {
+    if (!offset) return "0%";
+    if (!Number.isSafeInteger(total) || total < offset) return "未知";
+    if (offset === total) return "100%";
+    const start = Math.floor(offset / total * 4) * 25;
+    return start + "-" + (start + 25) + "%";
+}
+
+export async function downloadArchive(url, root, name, onProgress) {
+    let stage = "临时文件", offset = 0, total = 0;
     try {
-        disk = await handle.createSyncAccessHandle();
-        disk.truncate(0);
-        for (;;) {
-            const {value, done} = await reader.read().catch(() => {
-                throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
-            });
-            if (done) break;
-            if (disk.write(value, {at:offset}) !== value.length) throw Error("基础包下载写入失败");
-            offset += value.length;
-            onProgress(offset, total);
+        const handle = await root.getFileHandle(name, {create:true});
+        stage = "请求";
+        const response = await requestBase(url, "基础包 ZIP", "stream");
+        stage = "响应";
+        if (!response.body) throw Error("基础包 ZIP 响应为空，请稍后重试");
+        total = Number(response.headers.get("Content-Length"));
+        const reader = response.body.getReader();
+        let disk;
+        try {
+            stage = "打开写入";
+            disk = await handle.createSyncAccessHandle();
+            disk.truncate(0);
+            for (;;) {
+                stage = "读取";
+                const {value, done} = await reader.read().catch(() => {
+                    throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
+                });
+                if (done) break;
+                stage = "写入";
+                if (disk.write(value, {at:offset}) !== value.length) throw Error("基础包下载写入失败");
+                offset += value.length;
+                onProgress?.(offset, total);
+            }
+            stage = "刷盘";
+            disk.flush();
+            stage = "关闭";
+        } finally {
+            disk?.close();
+            await reader.cancel().catch(() => {});
         }
-        disk.flush();
-    } finally {
-        disk?.close();
-        await reader.cancel().catch(() => {});
+        stage = "获取文件";
+        return await handle.getFile();
+    } catch (error) {
+        const type = name === "radio-repair.zip" ? "电台修复包" : "完整基础包";
+        error.download = [type, stage, progressBucket(offset, total)].join(" ");
+        throw error;
     }
-    return handle.getFile();
 }
 
 export async function openBaseArchive(blob, files) {

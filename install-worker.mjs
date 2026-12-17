@@ -83,8 +83,8 @@ async function install(archive, root) {
                     }
                     if (!repairEntries) {
                         postMessage({status:"正在下载电台修复包…"});
-                        const temp = await root.getFileHandle("radio-repair.zip", {create:true});
-                        const blob = await downloadArchive(new URL(manifest.radioUrl, url), temp, () => {});
+                        const repairUrl = new URL(manifest.radioUrl, url);
+                        const blob = await downloadArchive(repairUrl, root, "radio-repair.zip");
                         repairEntries = await openBaseArchive(blob,
                             manifest.files.filter(item => item.path.startsWith("radio/")));
                     }
@@ -92,15 +92,16 @@ async function install(archive, root) {
                 } else if (archive || manifest.archiveUrl) {
                     if (!entries) {
                         postMessage({status:"正在下载基础包 ZIP…"});
-                        const handle = await root.getFileHandle("base-download.zip", {create:true});
                         let lastMiB = -1;
-                        const zip = await downloadArchive(new URL(manifest.archiveUrl, url), handle, (received, total) => {
+                        const archiveUrl = new URL(manifest.archiveUrl, url);
+                        const reportProgress = (received, total) => {
                             const mib = Math.floor(received / 1048576);
                             if (mib === lastMiB) return;
                             lastMiB = mib;
                             const amount = total ? Math.floor(received / total * 100) + "%" : mib + " MiB";
                             postMessage({status:"正在下载基础包 ZIP：" + amount});
-                        });
+                        };
+                        const zip = await downloadArchive(archiveUrl, root, "base-download.zip", reportProgress);
                         entries = await openBaseArchive(zip, manifest.files);
                     }
                     chunks ||= archiveChunks(entries.get(file.path), file);
@@ -145,6 +146,7 @@ self.onmessage = async ({data}) => {
         let message = error.message;
         if (error.name === "QuotaExceededError") message = "存储空间不足，请释放空间后重试";
         if (error.name === "UnknownError") message = "基础包处理暂时失败，请关闭其他任务后重试";
-        postMessage({stopDownload:error.stopDownload, name:error.name, error:message});
+        postMessage({stopDownload:error.stopDownload, name:error.name, error:message,
+            download:error.download});
     }
 };

@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "62c90cb1ed";
+const appVersion = "f1ac97d945";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -406,7 +406,8 @@ function installBase(file) {
             finish();
             status("另一个页面正在安装基础包，请等待安装完成后刷新");
         } else if (data.error) {
-            window.reportAppError?.("base-install", {name:data.name, message:data.error});
+            const message = data.download ? "[" + data.download + "] " + data.error : data.error;
+            window.reportAppError?.("base-install", {name:data.name, message});
             if (data.stopDownload) localStorage.removeItem("baseDownload");
             finish();
             el("baseNotice").textContent = data.error;
