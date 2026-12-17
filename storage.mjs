@@ -9,10 +9,15 @@ function openDatabase() {
 }
 export async function state(key, value) {
     const db = await openDatabase();
+    return transaction(db, value !== undefined, store =>
+        value === undefined ? store.get(key) : store.put(value, key));
+}
+
+function transaction(db, write, operation) {
     return new Promise((resolve, reject) => {
-        const tx = db.transaction("state", value === undefined ? "readonly" : "readwrite");
+        const tx = db.transaction("state", write ? "readwrite" : "readonly");
         const store = tx.objectStore("state");
-        const req = value === undefined ? store.get(key) : store.put(value, key);
+        const req = operation(store);
         tx.oncomplete = () => resolve(req.result);
         tx.onabort = () => reject(tx.error);
     });
@@ -20,12 +25,96 @@ export async function state(key, value) {
 
 export const libraryIds = ["radio", "music", "npc"];
 
+// Array keys keep fallback blocks separate from the existing string state keys.
+// A manifest records the backend only after all blocks and the engine are verified.
+function blocks(name) {
+    return IDBKeyRange.bound([name, 0], [name, Infinity]);
+}
+
+export async function packDirectory() {
+    if (!navigator.storage?.getDirectory) return null;
+    try { return await navigator.storage.getDirectory(); }
+    catch (error) {
+        if (error.name !== "UnknownError" && error.name !== "NotSupportedError") throw error;
+        return null;
+    }
+}
+
+export async function packFile(root, file) {
+    if (file.indexed) {
+        const parts = await transaction(await openDatabase(), false,
+            store => store.getAll(blocks(file.sha256)));
+        return new Blob(parts);
+    }
+    if (!root) throw new DOMException("本地文件目录不可用", "NotFoundError");
+    return (await root.getFileHandle(file.sha256)).getFile();
+}
+
+export async function removePackFile(root, name) {
+    await transaction(await openDatabase(), true, store => store.delete(blocks(name)));
+    if (root) {
+        try { await root.removeEntry(name); }
+        catch (error) { if (error.name !== "NotFoundError") throw error; }
+    }
+}
+
+// Include blocks from interrupted imports when estimating the remaining quota.
+export async function missingBytes(root, manifest, installed) {
+    let remaining = 0;
+    for (const file of manifest.files) {
+        const previous = installed?.files.find(old => old.sha256 === file.sha256);
+        if (previous?.indexed || (!previous && await transaction(await openDatabase(), false,
+            store => store.count(blocks(file.sha256))))) file.indexed = true;
+        let existing = 0;
+        try { existing = (await packFile(root, file)).size; }
+        catch (error) {
+            if (error.name !== "NotFoundError" && error.name !== "UnknownError") throw error;
+        }
+        remaining += Math.max(0, file.size - existing);
+    }
+    return remaining;
+}
+
+export async function openPackDisk(root, file, context) {
+    if (root && !file.indexed && !context.fallback) {
+        try {
+            context.stage = "getFileHandle";
+            const handle = await root.getFileHandle(file.sha256, {create:true});
+            context.stage = "createSyncAccessHandle";
+            if (handle.createSyncAccessHandle) return await handle.createSyncAccessHandle();
+        } catch (error) {
+            if (error.name !== "UnknownError" && error.name !== "NotSupportedError") throw error;
+        }
+        context.fallback = true;
+    }
+    file.indexed = true;
+    // Both installers always read and replace whole, digest-checked manifest blocks.
+    // Assemble Blobs in numeric offset order without allocating a full-file buffer.
+    const name = file.sha256;
+    return {
+        async read(buffer, {at}) {
+            context.stage = "IndexedDB read";
+            const part = await state([name, at]);
+            if (!part || part.size !== buffer.length) return 0;
+            buffer.set(new Uint8Array(await part.arrayBuffer()));
+            return buffer.length;
+        },
+        async write(buffer, {at}) {
+            context.stage = "IndexedDB write";
+            await state([name, at], new Blob([buffer]));
+            return buffer.length;
+        },
+        getSize() { return file.size; },
+        flush() {},
+        close() {}
+    };
+}
+
 export async function getFiles(manifest) {
-    const root = await navigator.storage.getDirectory();
+    const root = manifest.files.every(file => file.indexed) ? null : await packDirectory();
     const files = {};
     for (const entry of manifest.files) {
-        const handle = await root.getFileHandle(entry.sha256);
-        const file = await handle.getFile();
+        const file = await packFile(root, entry);
         if (file.size !== entry.size) throw Error("本地基础包不完整，请修复");
         files[entry.path] = file;
     }
@@ -34,7 +123,7 @@ export async function getFiles(manifest) {
 
 export async function lacksStorageSpace(requiredBytes, context) {
     const storage = navigator.storage;
-    if (typeof storage.estimate !== "function") return false;
+    if (typeof storage?.estimate !== "function") return false;
     const estimate = await storage.estimate().catch(() => null);
     if (estimate?.quota == null || estimate.usage == null) return false;
     const available = estimate.quota - estimate.usage;

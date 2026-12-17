@@ -1,11 +1,11 @@
 import { setupDiagnosis } from "./diagnosis.mjs";
 import { microphoneScope } from "./waveform.mjs";
-import { state, getFiles, libraryIds } from "./storage.mjs";
+import { state, getFiles, libraryIds, packDirectory, removePackFile } from "./storage.mjs";
 import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "b5ce74c496";
+const appVersion = "337b0af570";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -369,10 +369,9 @@ async function cleanupRetired() {
                 const manifest = await state(key);
                 for (const file of manifest?.files || []) protectedHashes.add(file.sha256);
             }
-            const dir = await navigator.storage.getDirectory();
+            const dir = await packDirectory();
             for (const file of retired.files) if (!protectedHashes.has(file.sha256)) {
-                try { await dir.removeEntry(file.sha256); }
-                catch (e) { if (e.name !== "NotFoundError") throw e; }
+                await removePackFile(dir, file.sha256);
             }
             await state("retiredBase", null);
         });
@@ -530,7 +529,7 @@ window.addEventListener("online", resumeDownload);
 document.addEventListener("visibilitychange", resumeDownload);
 const requirements = [
     [window.isSecureContext, "HTTPS 安全连接"],
-    [navigator.storage?.getDirectory && navigator.locks && window.indexedDB, "离线文件存储"],
+    [navigator.locks && window.indexedDB, "离线文件存储"],
     [navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode, "麦克风和音频处理"],
     [window.WebAssembly && window.Worker, "本地识别引擎"]
 ];

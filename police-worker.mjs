@@ -1,5 +1,8 @@
 import { digest } from "./install.mjs";
-import { state, getFiles, lacksStorageSpace, packFailure } from "./storage.mjs";
+import {
+    state, getFiles, lacksStorageSpace, packFailure, packDirectory, missingBytes,
+    openPackDisk, removePackFile
+} from "./storage.mjs";
 import { zipEntries } from "./zip.mjs";
 import { openEngine } from "./engine-client.mjs";
 let busy = false, controller;
@@ -50,10 +53,7 @@ async function unpack(root, archive, manifest) {
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
         const entry = entries.get(name);
-        context.stage = "getFileHandle";
-        const handle = await root.getFileHandle(file.sha256, {create:true});
-        context.stage = "createSyncAccessHandle";
-        const disk = await handle.createSyncAccessHandle();
+        const disk = await openPackDisk(root, file, context);
         let reader;
         try {
             postMessage({status:"校验 " + name});
@@ -78,10 +78,10 @@ async function unpack(root, archive, manifest) {
                             throw Error("ZIP 内容校验失败：" + name);
                         const old = existing.subarray(0, filled);
                         context.stage = "read";
-                        if (disk.read(old, {at:offset}) !== filled ||
+                        if (await disk.read(old, {at:offset}) !== filled ||
                             await digest(old) !== file.blocks[offset / manifest.chunkSize]) {
                             context.stage = "write";
-                            if (disk.write(bytes, {at:offset}) !== filled) throw Error("导入写入失败");
+                            if (await disk.write(bytes, {at:offset}) !== filled) throw Error("导入写入失败");
                         }
                         offset += filled; filled = 0;
                     }
@@ -115,26 +115,21 @@ self.onmessage = async ({data}) => {
             if (!lock) throw Error("另一个页面正在管理警用包");
             const manifest = await (await fetch("./police.json", {signal:controller.signal})).json();
             context.stage = "getDirectory";
-            const root = await navigator.storage.getDirectory();
+            const root = await packDirectory();
             context.stage = "read state";
             const installed = await state("police");
             if (data.remove) {
                 context.stage = "remove";
-                await state("police", null);
+                if (!root && installed?.files.some(file => !file.indexed))
+                    throw Error("无法访问警用包目录，请重启浏览器后再卸载");
                 for (const name of new Set([...manifest.files, ...(installed?.files || [])].map(f => f.sha256).concat(manifest.version + ".zip")))
-                    try { await root.removeEntry(name); } catch (e) { if (e.name !== "NotFoundError") throw e; }
+                    await removePackFile(root, name);
+                await state("police", null);
                 await state("ranges-" + manifest.version, []);
                 return;
             }
             context.stage = "check files";
-            const targets = manifest.files.map(f => [f.sha256, f.size]);
-            let remaining = 0;
-            for (const [name, size] of targets) {
-                let existing = 0;
-                try { existing = (await (await root.getFileHandle(name)).getFile()).size; }
-                catch (e) { if (e.name !== "NotFoundError") throw e; }
-                remaining += Math.max(0, size - existing);
-            }
+            const remaining = await missingBytes(root, manifest, installed);
             if (await lacksStorageSpace(remaining, context))
                 throw Error("存储空间不足，请释放空间后重新导入");
             context.stage = "open ZIP";
@@ -152,18 +147,18 @@ self.onmessage = async ({data}) => {
                 const keep = new Set(manifest.files.map(file => file.sha256));
                 for (const file of installed.files) {
                     if (!keep.has(file.sha256)) {
-                        try { await root.removeEntry(file.sha256); }
-                        catch (e) { if (e.name !== "NotFoundError") throw e; }
+                        await removePackFile(root, file.sha256);
                     }
                 }
             }
-            try { await root.removeEntry(manifest.version + ".zip"); }
+            try { await root?.removeEntry(manifest.version + ".zip"); }
             catch (e) { if (e.name !== "NotFoundError") throw e; }
             await state("ranges-" + manifest.version, []);
         });
         postMessage({done:true});
     } catch (e) {
-        const message = e.name === "UnknownError" ? "警用包处理失败，请检查可用存储空间，或更新系统后重试" : String(e);
+        const message = e.name === "QuotaExceededError" ? "存储空间不足，请释放空间后重新导入" :
+            e.name === "UnknownError" ? "无法读写警用包，请检查浏览器存储权限和可用空间" : String(e);
         postMessage({...packFailure(e, context), error:controller.signal.aborted ? "已暂停" : message});
     } finally { controller = null; }
 };

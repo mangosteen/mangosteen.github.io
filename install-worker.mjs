@@ -1,5 +1,8 @@
 import { installFile, digest } from "./install.mjs";
-import { getFiles, state, libraryIds, lacksStorageSpace, packFailure } from "./storage.mjs";
+import {
+    getFiles, state, libraryIds, lacksStorageSpace, packFailure, packDirectory,
+    packFile, missingBytes, openPackDisk
+} from "./storage.mjs";
 import {fetchPatch, restoreRadio} from "./radio-update.mjs";
 import { openEngine } from "./engine-client.mjs";
 
@@ -48,13 +51,7 @@ async function install(archive, root) {
     context.stage = "read state";
     const previous = await state("base");
     context.stage = "check files";
-    let remaining = total;
-    for (const file of manifest.files) {
-        try {
-            const local = await (await root.getFileHandle(file.sha256)).getFile();
-            remaining -= Math.min(file.size, local.size);
-        } catch (e) { if (e.name !== "NotFoundError") throw e; }
-    }
+    const remaining = await missingBytes(root, manifest, previous);
     if (await lacksStorageSpace(remaining, context))
         throw Error("剩余空间不足，请释放空间后重试");
     const reusable = new Map();
@@ -62,10 +59,8 @@ async function install(archive, root) {
         for (const chunk of file.chunks) reusable.set(chunk.sha256, {file, chunk});
     for (const file of manifest.files) {
         if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw Error("文件标识无效");
-        context.stage = "getFileHandle";
-        const handle = await root.getFileHandle(file.sha256, {create:true});
-        context.stage = "createSyncAccessHandle";
-        const disk = await handle.createSyncAccessHandle();
+        const disk = await openPackDisk(root, file, context);
+        const downloadRoot = file.indexed ? null : root;
         let chunks, restored;
         try {
             await installFile(file, {
@@ -84,7 +79,7 @@ async function install(archive, root) {
                 const old = reusable.get(part.sha256);
                 if (old && old.file.sha256 !== file.sha256) {
                     try {
-                        const source = await (await root.getFileHandle(old.file.sha256)).getFile();
+                        const source = await packFile(root, old.file);
                         const bytes = await source.slice(old.chunk.offset, old.chunk.offset + part.size).arrayBuffer();
                         if (await digest(bytes) === part.sha256) return bytes;
                     } catch (e) { if (e.name !== "NotFoundError") throw e; }
@@ -99,7 +94,7 @@ async function install(archive, root) {
                     if (!repairEntries) {
                         postMessage({status:"正在下载电台修复包…"});
                         const repairUrl = new URL(manifest.radioUrl, url);
-                        const blob = await downloadArchive(repairUrl, root, "radio-repair.zip");
+                        const blob = await downloadArchive(repairUrl, downloadRoot, "radio-repair.zip");
                         repairEntries = await openBaseArchive(blob,
                             manifest.files.filter(item => item.path.startsWith("radio/")));
                     }
@@ -116,7 +111,7 @@ async function install(archive, root) {
                             const amount = total ? Math.floor(received / total * 100) + "%" : mib + " MiB";
                             postMessage({status:"正在下载基础包 ZIP：" + amount});
                         };
-                        const zip = await downloadArchive(archiveUrl, root, "base-download.zip", reportProgress);
+                        const zip = await downloadArchive(archiveUrl, downloadRoot, "base-download.zip", reportProgress);
                         entries = await openBaseArchive(zip, manifest.files);
                     }
                     chunks ||= archiveChunks(entries.get(file.path), file);
@@ -156,10 +151,10 @@ self.onmessage = async ({data}) => {
         const installed = await navigator.locks.request("install-base", {ifAvailable:true}, async lock => {
             if (!lock) return false;
             context.stage = "getDirectory";
-            const root = await navigator.storage.getDirectory();
+            const root = await packDirectory();
             try { await install(data?.file, root); context.stage = "cleanup"; }
             finally {
-                for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root.removeEntry(name); }
+                for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root?.removeEntry(name); }
                 catch (e) { if (e.name !== "NotFoundError") throw e; }
             }
             return true;
@@ -168,7 +163,7 @@ self.onmessage = async ({data}) => {
     } catch (error) {
         let message = error.message;
         if (error.name === "QuotaExceededError") message = "存储空间不足，请释放空间后重试";
-        if (error.name === "UnknownError") message = "基础包处理失败，请检查可用存储空间，或更新系统后重试";
+        if (error.name === "UnknownError") message = "无法读写基础包，请检查浏览器存储权限和可用空间";
         postMessage({...packFailure(error, context), stopDownload:error.stopDownload, error:message});
     }
 };

@@ -45,17 +45,39 @@ function progressBucket(offset, total) {
 export async function downloadArchive(url, root, name, onProgress) {
     let stage = "临时文件", offset = 0, total = 0;
     try {
-        const handle = await root.getFileHandle(name, {create:true});
         stage = "请求";
         const response = await requestBase(url, "基础包 ZIP", "stream");
         stage = "响应";
         if (!response.body) throw Error("基础包 ZIP 响应为空，请稍后重试");
         total = Number(response.headers.get("Content-Length"));
         const reader = response.body.getReader();
-        let disk;
+        let handle, disk;
         try {
+            handle = await root?.getFileHandle(name, {create:true});
             stage = "打开写入";
-            disk = await handle.createSyncAccessHandle();
+            disk = await handle?.createSyncAccessHandle?.();
+        } catch (error) {
+            if (error.name !== "UnknownError" && error.name !== "NotSupportedError") {
+                await reader.cancel().catch(() => {});
+                throw error;
+            }
+        }
+        if (!disk) {
+            stage = "读取";
+            const stream = new ReadableStream({
+                async pull(controller) {
+                    const {value, done} = await reader.read();
+                    if (done) return controller.close();
+                    controller.enqueue(value);
+                    offset += value.length;
+                    onProgress?.(offset, total);
+                },
+                cancel:reason => reader.cancel(reason)
+            });
+            try { return await new Response(stream).blob(); }
+            catch { throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP"); }
+        }
+        try {
             await disk.truncate(0);
             for (;;) {
                 stage = "读取";

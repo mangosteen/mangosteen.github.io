@@ -1,3 +1,4 @@
+import { packFile } from "./storage.mjs";
 import {requestBase} from "./base-archive.mjs";
 import {digest} from "./install.mjs";
 import {zipEntries} from "./zip.mjs";
@@ -59,7 +60,7 @@ export async function restoreRadio(root, previous, target, getEntries) {
     if (!old) return null;
     let source;
     try {
-        const file = await (await root.getFileHandle(old.sha256)).getFile();
+        const file = await packFile(root, old);
         if (file.size !== old.size) return null;
         source = new Uint8Array(await file.arrayBuffer());
     } catch (error) {
