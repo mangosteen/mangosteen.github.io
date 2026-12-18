@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "337b0af570";
+const appVersion = "d9e5ea7057";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -154,8 +154,9 @@ function styleCaptions() {
     lines.style.fontSize = prefs.font + "px";
     lines.style.color = prefs.color;
     const countLabel = prefs.captionCount + "句";
-    el("captionCountLabel").value = countLabel;
-    el("captionCount").setAttribute("aria-valuetext", countLabel);
+    const label = el("captionCountLabel");
+    if (label) label.value = countLabel;
+    el("captionCount")?.setAttribute("aria-valuetext", countLabel);
     el("previous").hidden = el("next").hidden = prefs.captionCount === 1;
     display.classList.toggle("with-backdrop", prefs.showBackdrop);
     display.style.backgroundColor = "rgb(0 0 0 / " + prefs.opacity + "%)";
@@ -213,6 +214,12 @@ function showError(error) {
     const readFailure = ["NotReadableError", "NotFoundError"].includes(error.name);
     if (readFailure && error.engineStage) reopenFiles = true;
     const recoverable = readFailure || error.name === "AbortError";
+    if (error.audioPaused) {
+        manualResume = true;
+        el("toggle").textContent = "点按恢复";
+        status("浏览器暂停了麦克风，请点按恢复以重新启用音频");
+        return;
+    }
     if (enabled() && recoverable && retryCount < 3) {
         status(error.message + "，正在等待自动重连…");
         el("toggle").textContent = "停止识别";
@@ -245,8 +252,13 @@ const session = new ForegroundSession({
         if (!libraries.length) throw Error("请至少启用一个识别库");
         diagnosis.event("capture-start", {libraries:[...libraries], baseVersion:heldVersion,
             gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
-        let firstSample;
+        let firstResult;
         await capture(readFiles, libraries, signal, value => {
+            if (signal.aborted) return;
+            if (value) {
+                firstResult ??= performance.now();
+                if (performance.now() - firstResult >= 10000) retryCount = 0;
+            }
             render(value);
             status(result?.track ? result.library + " · 音轨 " + result.track + (value?.track ? "" : " · 字幕续播") : "正在识别…");
         }, error => {
@@ -256,8 +268,6 @@ const session = new ForegroundSession({
         }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
         }, prefs, (pcm, channels) => {
-            firstSample ??= performance.now();
-            if (performance.now() - firstSample >= 10000) retryCount = 0;
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
         }, diagnosis, stage => diagnosis.event("capture-stage", {stage}));
@@ -395,7 +405,8 @@ function installBase(file) {
     }
     worker.onerror = error => {
         window.reportAppError?.("base-worker", error, error);
-        finish(); status(error.message);
+        finish();
+        status("基础包组件加载失败，请联网并关闭所有字幕页面后重新打开");
     };
     worker.onmessage = async ({data}) => {
         if (data.done) {
@@ -478,7 +489,7 @@ function managePolice(command) {
     worker.onerror = e => {
         window.reportAppError?.("police-worker", e, e);
         finish();
-        el("policeStatus").textContent = e.message;
+        el("policeStatus").textContent = "警用包组件加载失败，请联网并关闭所有字幕页面后重新打开";
     };
     worker.onmessage = async ({data}) => {
         if (data.read) {

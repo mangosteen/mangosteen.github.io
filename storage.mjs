@@ -1,21 +1,49 @@
 let database;
 function openDatabase() {
-    return database ||= new Promise((resolve, reject) => {
+    if (database) return database;
+    const pending = new Promise((resolve, reject) => {
         const req = indexedDB.open("gamesub-install", 1);
         req.onupgradeneeded = () => req.result.createObjectStore("state");
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+            const db = req.result;
+            db.onclose = invalidate;
+            db.onversionchange = () => { invalidate(); db.close(); };
+            resolve(db);
+        };
         req.onerror = () => reject(req.error);
     });
+    function invalidate() {
+        if (database === pending) database = undefined;
+    }
+    database = pending;
+    pending.catch(invalidate);
+    return pending;
 }
-export async function state(key, value) {
-    const db = await openDatabase();
-    return transaction(db, value !== undefined, store =>
+export function state(key, value) {
+    return transaction(value !== undefined, store =>
         value === undefined ? store.get(key) : store.put(value, key));
 }
 
-function transaction(db, write, operation) {
+async function transaction(write, operation) {
+    const mode = write ? "readwrite" : "readonly";
+    let tx;
+    for (let attempt = 0; ; attempt++) {
+        const pending = openDatabase();
+        try {
+            const db = await pending;
+            tx = db.transaction("state", mode);
+            break;
+        } catch (error) {
+            // Never replay a submitted write.
+            if (!["InvalidStateError", "UnknownError"].includes(error.name)) throw error;
+            if (database === pending) {
+                database = undefined;
+                pending.then(db => db.close(), () => {});
+            }
+            if (attempt) throw error;
+        }
+    }
     return new Promise((resolve, reject) => {
-        const tx = db.transaction("state", write ? "readwrite" : "readonly");
         const store = tx.objectStore("state");
         const req = operation(store);
         tx.oncomplete = () => resolve(req.result);
@@ -42,7 +70,7 @@ export async function packDirectory() {
 
 export async function packFile(root, file) {
     if (file.indexed) {
-        const parts = await transaction(await openDatabase(), false,
+        const parts = await transaction(false,
             store => store.getAll(blocks(file.sha256)));
         return new Blob(parts);
     }
@@ -51,7 +79,7 @@ export async function packFile(root, file) {
 }
 
 export async function removePackFile(root, name) {
-    await transaction(await openDatabase(), true, store => store.delete(blocks(name)));
+    await transaction(true, store => store.delete(blocks(name)));
     if (root) {
         try { await root.removeEntry(name); }
         catch (error) { if (error.name !== "NotFoundError") throw error; }
@@ -63,7 +91,7 @@ export async function missingBytes(root, manifest, installed) {
     let remaining = 0;
     for (const file of manifest.files) {
         const previous = installed?.files.find(old => old.sha256 === file.sha256);
-        if (previous?.indexed || (!previous && await transaction(await openDatabase(), false,
+        if (previous?.indexed || (!previous && await transaction(false,
             store => store.count(blocks(file.sha256))))) file.indexed = true;
         let existing = 0;
         try { existing = (await packFile(root, file)).size; }
