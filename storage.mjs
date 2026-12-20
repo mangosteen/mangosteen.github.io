@@ -63,7 +63,7 @@ export async function packDirectory() {
     if (!navigator.storage?.getDirectory) return null;
     try { return await navigator.storage.getDirectory(); }
     catch (error) {
-        if (error.name !== "UnknownError" && error.name !== "NotSupportedError") throw error;
+        if (!["UnknownError", "NotSupportedError", "SecurityError"].includes(error.name)) throw error;
         return null;
     }
 }
@@ -96,7 +96,8 @@ export async function missingBytes(root, manifest, installed) {
         let existing = 0;
         try { existing = (await packFile(root, file)).size; }
         catch (error) {
-            if (error.name !== "NotFoundError" && error.name !== "UnknownError") throw error;
+            if (!file.indexed && error.name === "SecurityError") file.indexed = true;
+            else if (error.name !== "NotFoundError" && error.name !== "UnknownError") throw error;
         }
         remaining += Math.max(0, file.size - existing);
     }
@@ -111,7 +112,7 @@ export async function openPackDisk(root, file, context) {
             context.stage = "createSyncAccessHandle";
             if (handle.createSyncAccessHandle) return await handle.createSyncAccessHandle();
         } catch (error) {
-            if (error.name !== "UnknownError" && error.name !== "NotSupportedError") throw error;
+            if (!["UnknownError", "NotSupportedError", "SecurityError"].includes(error.name)) throw error;
         }
         context.fallback = true;
     }

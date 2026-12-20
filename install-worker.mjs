@@ -82,7 +82,7 @@ async function install(archive, root) {
                         const source = await packFile(root, old.file);
                         const bytes = await source.slice(old.chunk.offset, old.chunk.offset + part.size).arrayBuffer();
                         if (await digest(bytes) === part.sha256) return bytes;
-                    } catch (e) { if (e.name !== "NotFoundError") throw e; }
+                    } catch (e) { if (!["NotFoundError", "SecurityError"].includes(e.name)) throw e; }
                 }
                 if (!archive && file.path.startsWith("radio/") && previous && manifest.radioUrl) {
                     if (manifest.patch?.version === previous.version && !repairEntries) {
@@ -155,7 +155,7 @@ self.onmessage = async ({data}) => {
             try { await install(data?.file, root); context.stage = "cleanup"; }
             finally {
                 for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root?.removeEntry(name); }
-                catch (e) { if (e.name !== "NotFoundError") throw e; }
+                catch (e) { if (!["NotFoundError", "SecurityError"].includes(e.name)) throw e; }
             }
             return true;
         });

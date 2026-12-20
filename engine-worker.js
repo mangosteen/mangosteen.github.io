@@ -2,10 +2,11 @@ importScripts("engine.js");
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
-async function fetchEngine(url, options) {
-    const response = await fetch(url, options);
+async function verifiedEngine(response) {
     if (!response.ok) throw Error("识别引擎下载失败（HTTP " + response.status + "）");
+    stage = "读取引擎";
     const bytes = await response.arrayBuffer();
+    stage = "校验引擎";
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
     if (hash !== engineHash) throw Error("识别引擎文件校验失败（收到 " + bytes.byteLength + " 字节）");
@@ -14,16 +15,25 @@ async function fetchEngine(url, options) {
 
 async function loadEngine() {
     try {
-        return await fetchEngine("engine.wasm");
+        stage = "请求引擎";
+        return await verifiedEngine(await fetch("engine.wasm"));
     } catch {
-        return fetchEngine("engine.wasm?retry=" + Date.now(), {cache: "no-store"});
+        // An uncontrolled page can still have a verified offline copy.
+        try {
+            const cached = await caches.match("engine.wasm");
+            if (cached) return await verifiedEngine(cached);
+        } catch { /* Cache access can be denied or the cached version may differ. */ }
+        stage = "重新请求引擎";
+        const response = await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"});
+        return verifiedEngine(response);
     }
 }
 
 let stage;
 async function start({files, rate, channels, libraries}) {
-    stage = "加载引擎";
-    engine = await createGameSub({wasmBinary: await loadEngine()});
+    const wasmBinary = await loadEngine();
+    stage = "创建引擎";
+    engine = await createGameSub({wasmBinary});
     stage = "挂载资源";
     for (const name of libraries) {
         engine.FS.mkdir("/" + name);

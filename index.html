@@ -76,7 +76,7 @@
 <section class="display" aria-label="实时字幕"><div class="display-status"><small id="status" role="status">检查基础包…</small><small id="offline">检查离线资源…</small></div>
 <div class="radio-intro" id="radioIntro">
   <h1>游戏电台字幕</h1>
-  <p>用麦克风识别游戏声音，同步查看中文或中英双语字幕。</p>
+  <p>用麦克风识别游戏声音，作为副屏实时滚动展示中文字幕。<br>不再发愁听不懂 警台/电台/NPC 对话。</p>
   <a class="intro-action" href="#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
 </div>
 <div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
@@ -144,4 +144,11 @@
 <div id="captionView" role="dialog" aria-modal="true" aria-label="全屏字幕" hidden>
     <button id="exitFullscreen" aria-label="退出全屏字幕"></button>
 </div>
+<script>
+window.addEventListener("DOMContentLoaded", function () {
+    if (document.getElementById("appVersion").textContent) return;
+    document.getElementById("status").textContent =
+        "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";
+});
+</script>
 <script type="module" src="./app.mjs"></script></html>

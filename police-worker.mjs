@@ -152,7 +152,7 @@ self.onmessage = async ({data}) => {
                 }
             }
             try { await root?.removeEntry(manifest.version + ".zip"); }
-            catch (e) { if (e.name !== "NotFoundError") throw e; }
+            catch (e) { if (!["NotFoundError", "SecurityError"].includes(e.name)) throw e; }
             await state("ranges-" + manifest.version, []);
         });
         postMessage({done:true});

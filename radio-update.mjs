@@ -64,7 +64,7 @@ export async function restoreRadio(root, previous, target, getEntries) {
         if (file.size !== old.size) return null;
         source = new Uint8Array(await file.arrayBuffer());
     } catch (error) {
-        if (error.name === "NotFoundError") return null;
+        if (error.name === "NotFoundError" || error.name === "SecurityError") return null;
         throw error;
     }
     if (await digest(source) !== old.sha256) return null;

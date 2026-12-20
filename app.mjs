@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "d9e5ea7057";
+const appVersion = "38067fae90";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 let libraries = libraryIds, policeWorker, audioBusy = false;
@@ -23,7 +23,7 @@ el("enterFullscreen").onclick = () => {
     el("exitFullscreen").focus({preventScroll: true});
     const request = captionView.requestFullscreen || captionView.webkitRequestFullscreen;
     try {
-        request?.call(captionView)?.catch(() => {}); // Keep viewport mode if declined.
+        if (request) Promise.resolve(request.call(captionView)).catch(() => {}); // Keep viewport mode if declined.
     } catch { /* The caption view already fills the viewport. */ }
 };
 function closeCaptionView() {
@@ -275,7 +275,11 @@ const session = new ForegroundSession({
 });
 async function sync() {
     cancelRetry();
-    if (document.hidden) return session.update(false, false);
+    if (document.hidden) {
+        // OPFS snapshots may be stale when the suspended page returns.
+        if (active && files) reopenFiles = true;
+        return session.update(false, false);
+    }
     if (manualResume) {
         el("toggle").textContent = "点按恢复";
         return;
@@ -299,6 +303,7 @@ el("toggle").onclick = async () => {
 };
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
+    if (active && files) reopenFiles = true;
     cancelRetry();
     session.update(false, false);
 });
@@ -540,7 +545,8 @@ window.addEventListener("online", resumeDownload);
 document.addEventListener("visibilitychange", resumeDownload);
 const requirements = [
     [window.isSecureContext, "HTTPS 安全连接"],
-    [navigator.locks && window.indexedDB, "离线文件存储"],
+    [navigator.locks?.request, "跨页面锁（Web Locks）"],
+    [window.indexedDB, "离线文件存储（IndexedDB）"],
     [navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode, "麦克风和音频处理"],
     [window.WebAssembly && window.Worker, "本地识别引擎"]
 ];
@@ -548,11 +554,12 @@ const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
 if (missing.length) {
     window.reportAppError?.("unsupported", missing.join("、"));
     el("install").disabled = el("importBase").disabled = true;
-    status("当前浏览器缺少：" + missing.join("、"));
+    status("当前浏览器缺少：" + missing.join("、") + "。请在新版系统浏览器中打开");
 } else {
     el("importPolice").disabled = false;
     refresh().then(resumeDownload).catch(e => {
         window.reportAppError?.("startup", e);
-        el("install").textContent = "修复基础包"; status(e.message);
+        el("install").textContent = "修复基础包";
+        status(e.name === "NotFoundError" ? "本地基础包文件缺失，请点按修复基础包" : e.message);
     });
 }

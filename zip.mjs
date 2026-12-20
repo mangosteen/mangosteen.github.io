@@ -32,7 +32,16 @@ export async function zipEntries(blob) {
             if (begin + packed > start) throw Error("ZIP 文件长度无效");
             const stream = blob.slice(begin, begin + packed).stream();
             if (method === 0) return stream;
-            if (method === 8) return stream.pipeThrough(new DecompressionStream("deflate-raw"));
+            if (method === 8) {
+                let decoder;
+                try { decoder = new DecompressionStream("deflate-raw"); }
+                catch {
+                    const error = Error("浏览器不支持 ZIP 解压，请升级系统或更换浏览器后导入");
+                    error.stopDownload = true;
+                    throw error;
+                }
+                return stream.pipeThrough(decoder);
+            }
             throw Error("ZIP 压缩格式不支持");
         }});
         i += 46 + nameSize + dir.getUint16(i + 30,true) + dir.getUint16(i + 32,true);

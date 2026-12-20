@@ -6,7 +6,7 @@ export async function requestBase(url, label, format) {
         try {
             response = await fetch(url, {
                 cache:"no-store", credentials:"omit",
-                signal:format === "json" ? AbortSignal.timeout(15000) : undefined
+                signal:format === "json" ? AbortSignal.timeout?.(15000) : undefined
             });
             if (response.ok) {
                 if (format === "json") return {manifest:await response.json(), url:response.url};
@@ -43,6 +43,15 @@ function progressBucket(offset, total) {
 }
 
 export async function downloadArchive(url, root, name, onProgress) {
+    try {
+        return await receiveArchive(url, root, name, onProgress);
+    } catch (error) {
+        if (!error.restart) throw error;
+        return receiveArchive(url, root, name, onProgress, true);
+    }
+}
+
+async function receiveArchive(url, root, name, onProgress, retried = false) {
     let stage = "临时文件", offset = 0, total = 0;
     try {
         stage = "请求";
@@ -50,14 +59,44 @@ export async function downloadArchive(url, root, name, onProgress) {
         stage = "响应";
         if (!response.body) throw Error("基础包 ZIP 响应为空，请稍后重试");
         total = Number(response.headers.get("Content-Length"));
-        const reader = response.body.getReader();
+        let reader = response.body.getReader();
+        const tag = response.headers.get("ETag");
+        async function read() {
+            for (;;) {
+                try {
+                    const chunk = await reader.read();
+                    if (!chunk.done || !total || offset === total ||
+                        response.headers.has("Content-Encoding")) return chunk;
+                } catch { /* A dropped stream may still have a valid prefix. */ }
+                const interrupted = Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
+                // Without usable Range metadata, limit wasted downloads to 4 MiB.
+                interrupted.restart = !retried && offset <= 4 * 1024 * 1024;
+                if (retried || !Number.isSafeInteger(total) || offset >= total ||
+                    !/^"[^"]*"$/.test(tag) || response.headers.has("Content-Encoding"))
+                    throw interrupted;
+                retried = true;
+                interrupted.restart = false;
+                await reader.cancel().catch(() => {});
+                // Never append a full response or bytes from a different release.
+                const next = await fetch(url, {
+                    cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"}
+                }).catch(() => null);
+                if (next?.status !== 206 || !next.body || next.headers.get("ETag") !== tag ||
+                    next.headers.has("Content-Encoding") ||
+                    next.headers.get("Content-Range") !== "bytes " + offset + "-" + (total - 1) + "/" + total) {
+                    await next?.body?.cancel().catch(() => {});
+                    throw interrupted;
+                }
+                reader = next.body.getReader();
+            }
+        }
         let handle, disk;
         try {
             handle = await root?.getFileHandle(name, {create:true});
             stage = "打开写入";
             disk = await handle?.createSyncAccessHandle?.();
         } catch (error) {
-            if (error.name !== "UnknownError" && error.name !== "NotSupportedError") {
+            if (!["UnknownError", "NotSupportedError", "SecurityError"].includes(error.name)) {
                 await reader.cancel().catch(() => {});
                 throw error;
             }
@@ -66,7 +105,7 @@ export async function downloadArchive(url, root, name, onProgress) {
             stage = "读取";
             const stream = new ReadableStream({
                 async pull(controller) {
-                    const {value, done} = await reader.read();
+                    const {value, done} = await read();
                     if (done) return controller.close();
                     controller.enqueue(value);
                     offset += value.length;
@@ -75,15 +114,16 @@ export async function downloadArchive(url, root, name, onProgress) {
                 cancel:reason => reader.cancel(reason)
             });
             try { return await new Response(stream).blob(); }
-            catch { throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP"); }
+            catch (error) {
+                if (error.restart !== undefined) throw error;
+                throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
+            }
         }
         try {
             await disk.truncate(0);
             for (;;) {
                 stage = "读取";
-                const {value, done} = await reader.read().catch(() => {
-                    throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
-                });
+                const {value, done} = await read();
                 if (done) break;
                 stage = "写入";
                 if (disk.write(value, {at:offset}) !== value.length) throw Error("基础包下载写入失败");
