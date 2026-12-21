@@ -50,7 +50,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         const channels = Math.max(1, Math.min(2, stream.getAudioTracks()[0].getSettings().channelCount || 1));
         if (signal.aborted) return;
         enter("engine");
-        const resources = await readFiles();
+        const resources = await readFiles(signal);
         if (signal.aborted) return;
         worker = await openEngine(resources, ctx.sampleRate, channels, libraries, signal);
         worker.postMessage({type:"configure", settings});
@@ -97,9 +97,17 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             }
             send();
         };
+        let stableAt;
         worker.onmessage = ({data}) => {
+            if (signal.aborted) return;
             if (data.type === "error") return onError(engineError(data));
             busy = false;
+            // Successful processing does not require a programme match.
+            stableAt ??= performance.now() + 10000;
+            if (stableAt && performance.now() >= stableAt) {
+                stableAt = 0;
+                onStage("stable");
+            }
             if (data.result && diagnosis.recording) {
                 const {library, track, state, stage, position, matchMs, log} = data.result;
                 diagnosis.event("match", {audioTime:data.time, sampleRate:ctx.sampleRate, channels, period,
@@ -115,6 +123,8 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         stream.getAudioTracks()[0].onended = () => interrupted("麦克风已断开");
     } catch (error) {
         close();
+        if (stage === "permission" && error.name === "NotFoundError")
+            error.missingMicrophone = true;
         if (error instanceof TypeError && !error.engineStage)
             throw new TypeError("识别启动失败（" + stage + "）：" + error.message);
         throw error;

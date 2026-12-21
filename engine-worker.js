@@ -25,7 +25,15 @@ async function loadEngine() {
         } catch { /* Cache access can be denied or the cached version may differ. */ }
         stage = "重新请求引擎";
         const response = await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"});
-        return verifiedEngine(response);
+        try {
+            return await verifiedEngine(response);
+        } catch (error) {
+            if (stage !== "读取引擎" || !["TypeError", "NetworkError"].includes(error.name))
+                throw error;
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            stage = "重试引擎传输";
+            return verifiedEngine(await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"}));
+        }
     }
 }
 
@@ -64,10 +72,14 @@ self.onmessage = async ({data}) => {
             }
             if (data.reset) session.reset();
             engine.HEAPF32.set(pcm, pcmPointer / 4);
+            stage = "推入采样";
             session.push(pcmPointer, pcm.length / data.channels);
+            stage = "匹配识别库";
             const result = data.match ? session.step(data.time) : null;
+            stage = "读取节目字幕";
             if (result?.track && data.displayedProgramme !== result.library + "/" + result.track)
                 result.cues = session.programmeCues();
+            stage = "读取诊断";
             if (result && data.debug) result.log = session.diagnostics();
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }

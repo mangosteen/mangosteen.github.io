@@ -145,7 +145,12 @@
     <button id="exitFullscreen" aria-label="退出全屏字幕"></button>
 </div>
 <script>
+var startupTimer = setTimeout(function () {
+    if (!document.getElementById("appVersion").textContent)
+        document.getElementById("status").textContent = "应用加载较慢，请检查网络或重新加载页面";
+}, 15000);
 window.addEventListener("DOMContentLoaded", function () {
+    clearTimeout(startupTimer);
     if (document.getElementById("appVersion").textContent) return;
     document.getElementById("status").textContent =
         "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";

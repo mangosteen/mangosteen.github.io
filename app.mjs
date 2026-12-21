@@ -5,9 +5,10 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "38067fae90";
+const appVersion = "20ae7342a8";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
+status("检查基础包…");
 let libraries = libraryIds, policeWorker, audioBusy = false;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
@@ -190,12 +191,12 @@ setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
 let retryTimer, retryCount = 0, manualResume = false;
 let baseManifest, policeManifest, reopenFiles = false;
-async function readFiles() {
+async function readFiles(signal) {
     if (!reopenFiles) return files;
     const base = baseManifest, police = policeManifest;
     const fresh = await getFiles(base);
     if (police) Object.assign(fresh, await getFiles(police));
-    if (base === baseManifest && police === policeManifest) {
+    if (!signal.aborted && base === baseManifest && police === policeManifest) {
         files = fresh;
         reopenFiles = false;
     }
@@ -214,6 +215,8 @@ function showError(error) {
     const readFailure = ["NotReadableError", "NotFoundError"].includes(error.name);
     if (readFailure && error.engineStage) reopenFiles = true;
     const recoverable = readFailure || error.name === "AbortError";
+    const reason = error.missingMicrophone
+        ? "未找到麦克风，请检查输入设备" : error.message;
     if (error.audioPaused) {
         manualResume = true;
         el("toggle").textContent = "点按恢复";
@@ -221,7 +224,7 @@ function showError(error) {
         return;
     }
     if (enabled() && recoverable && retryCount < 3) {
-        status(error.message + "，正在等待自动重连…");
+        status(reason + "，正在等待自动重连…");
         el("toggle").textContent = "停止识别";
         cancelRetry();
         retryTimer = setTimeout(sync, 1000 * 2 ** retryCount);
@@ -231,7 +234,7 @@ function showError(error) {
     manualResume = recoverable;
     el("toggle").textContent = "点按恢复";
     if (recoverable) {
-        status(reopenFiles ? "读取识别库失败，请点按恢复或检查资源包" : error.message + "，请点按恢复");
+        status(reopenFiles ? "读取识别库失败，请点按恢复或检查资源包" : reason + "，请点按恢复");
         return;
     }
     status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
@@ -252,13 +255,8 @@ const session = new ForegroundSession({
         if (!libraries.length) throw Error("请至少启用一个识别库");
         diagnosis.event("capture-start", {libraries:[...libraries], baseVersion:heldVersion,
             gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
-        let firstResult;
         await capture(readFiles, libraries, signal, value => {
             if (signal.aborted) return;
-            if (value) {
-                firstResult ??= performance.now();
-                if (performance.now() - firstResult >= 10000) retryCount = 0;
-            }
             render(value);
             status(result?.track ? result.library + " · 音轨 " + result.track + (value?.track ? "" : " · 字幕续播") : "正在识别…");
         }, error => {
@@ -270,7 +268,10 @@ const session = new ForegroundSession({
         }, prefs, (pcm, channels) => {
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
-        }, diagnosis, stage => diagnosis.event("capture-stage", {stage}));
+        }, diagnosis, stage => {
+            if (stage === "stable") retryCount = 0;
+            diagnosis.event("capture-stage", {stage});
+        });
     }
 });
 async function sync() {
@@ -444,13 +445,19 @@ el("importBase").onchange = e => {
     e.target.value = "";
 };
 if ("serviceWorker" in navigator) {
+    registerShell(true);
+}
+function registerShell(canRetry) {
+    let stage = "注册";
     navigator.serviceWorker.register("./sw.js").then(reg => {
+        stage = "等待就绪";
         const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
         notice();
         reg.onupdatefound = () => reg.installing?.addEventListener("statechange", notice);
         return navigator.serviceWorker.ready;
     })
         .then(reg => {
+            stage = "检查离线资源";
             const channel = new MessageChannel();
             channel.port1.onmessage = event => {
                 shellReady = event.data === true;
@@ -458,7 +465,13 @@ if ("serviceWorker" in navigator) {
             };
             reg.active?.postMessage("check-shell", [channel.port2]);
         }).catch(error => {
-            window.reportAppError?.("service-worker", error);
+            const failure = Error(stage + "失败：" + (error?.message || "请求被拒绝"));
+            failure.name = error?.name || "Error";
+            window.reportAppError?.("service-worker", failure);
+            if (canRetry && stage === "注册" && failure.name !== "SecurityError") {
+                if (navigator.onLine) setTimeout(() => registerShell(false), 3000);
+                else window.addEventListener("online", () => registerShell(false), {once:true});
+            }
             offlineStatus();
         });
 }

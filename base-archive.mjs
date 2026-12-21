@@ -1,4 +1,4 @@
-import {zipEntries} from "./zip.mjs";
+import {rawDecoder, zipEntries} from "./zip.mjs";
 
 export async function requestBase(url, label, format) {
     for (let attempt = 0; ; attempt++) {
@@ -61,13 +61,30 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
         total = Number(response.headers.get("Content-Length"));
         let reader = response.body.getReader();
         const tag = response.headers.get("ETag");
+        // Check the first local header before downloading a large Deflate archive.
+        const prefix = new Uint8Array(10);
+        function checkCompression(bytes) {
+            prefix.set(bytes.subarray(0, prefix.length - offset), offset);
+            if (offset + bytes.length < prefix.length) return;
+            const header = new DataView(prefix.buffer);
+            if (header.getUint32(0,true) === 0x04034b50 && header.getUint16(8,true) === 8)
+                rawDecoder();
+        }
         async function read() {
             for (;;) {
-                try {
-                    const chunk = await reader.read();
-                    if (!chunk.done || !total || offset === total ||
-                        response.headers.has("Content-Encoding")) return chunk;
-                } catch { /* A dropped stream may still have a valid prefix. */ }
+                const chunk = await reader.read().catch(() => null);
+                if (chunk && !chunk.done) {
+                    if (offset < prefix.length) {
+                        try { checkCompression(chunk.value); }
+                        catch (error) {
+                            await reader.cancel().catch(() => {});
+                            throw error;
+                        }
+                    }
+                    return chunk;
+                }
+                if (chunk && (!total || offset === total || response.headers.has("Content-Encoding")))
+                    return chunk;
                 const interrupted = Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
                 // Without usable Range metadata, limit wasted downloads to 4 MiB.
                 interrupted.restart = !retried && offset <= 4 * 1024 * 1024;
@@ -75,13 +92,17 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
                     !/^"[^"]*"$/.test(tag) || response.headers.has("Content-Encoding"))
                     throw interrupted;
                 retried = true;
-                interrupted.restart = false;
                 await reader.cancel().catch(() => {});
                 // Never append a full response or bytes from a different release.
                 const next = await fetch(url, {
                     cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"}
                 }).catch(() => null);
-                if (next?.status !== 206 || !next.body || next.headers.get("ETag") !== tag ||
+                if (!next || next.status >= 500 || next.status === 408) {
+                    await next?.body?.cancel().catch(() => {});
+                    throw interrupted;
+                }
+                interrupted.restart = false;
+                if (next.status !== 206 || !next.body || next.headers.get("ETag") !== tag ||
                     next.headers.has("Content-Encoding") ||
                     next.headers.get("Content-Range") !== "bytes " + offset + "-" + (total - 1) + "/" + total) {
                     await next?.body?.cancel().catch(() => {});
@@ -115,7 +136,7 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
             });
             try { return await new Response(stream).blob(); }
             catch (error) {
-                if (error.restart !== undefined) throw error;
+                if (error.stopDownload || error.restart !== undefined) throw error;
                 throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
             }
         }

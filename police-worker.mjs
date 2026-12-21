@@ -43,12 +43,14 @@ function localArchive(size, chunkSize) {
 
 async function unpack(root, archive, manifest) {
     const entries = await zipEntries(archive);
+    context.stage = "validate ZIP headers";
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
         const entry = entries.get(name);
         if (!entry) throw Error("警用包缺少 " + name + "，请选择完整的 " + manifest.version + " ZIP");
         if (entry.size !== file.size)
             throw Error(name + " 大小不符，请重新下载 " + manifest.version + " ZIP");
+        await entry.validate();
     }
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
@@ -57,6 +59,7 @@ async function unpack(root, archive, manifest) {
         let reader;
         try {
             postMessage({status:"校验 " + name});
+            context.stage = "open ZIP entry";
             reader = (await entry.stream()).getReader();
             let offset = 0, filled = 0;
             const block = new Uint8Array(manifest.chunkSize);
