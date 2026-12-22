@@ -1,4 +1,5 @@
 import {rawDecoder, zipEntries} from "./zip.mjs";
+import {digest} from "./install.mjs";
 
 export async function requestBase(url, label, format) {
     for (let attempt = 0; ; attempt++) {
@@ -42,16 +43,16 @@ function progressBucket(offset, total) {
     return start + "-" + (start + 25) + "%";
 }
 
-export async function downloadArchive(url, root, name, onProgress) {
+export async function downloadArchive(url, root, name, onProgress, checks) {
     try {
-        return await receiveArchive(url, root, name, onProgress);
+        return await receiveArchive(url, root, name, onProgress, checks);
     } catch (error) {
         if (!error.restart) throw error;
-        return receiveArchive(url, root, name, onProgress, true);
+        return receiveArchive(url, root, name, onProgress, checks, true);
     }
 }
 
-async function receiveArchive(url, root, name, onProgress, retried = false) {
+async function receiveArchive(url, root, name, onProgress, checks, retried = false) {
     let stage = "临时文件", offset = 0, total = 0;
     try {
         stage = "请求";
@@ -61,6 +62,60 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
         total = Number(response.headers.get("Content-Length"));
         let reader = response.body.getReader();
         const tag = response.headers.get("ETag");
+        const encoded = response.headers.has("Content-Encoding");
+        // The mirror may not expose ETag or Content-Range to cross-origin scripts.
+        // Only the site's pinned archive hashes can substitute for hidden headers.
+        const pinned = checks?.size === total && Number.isSafeInteger(checks.chunkSize) &&
+            checks.chunkSize > 0 && checks.hashes?.length === Math.ceil(total / checks.chunkSize);
+        const canResume = Number.isSafeInteger(total) && total > 0 && !encoded &&
+            (/^"[^"]*"$/.test(tag) || (tag === null && pinned));
+        let verifyResume = false;
+        async function verified(blob) {
+            if (!verifyResume) return blob;
+            stage = "校验续传";
+            if (blob.size !== total) throw interrupted("续传长度不符");
+            for (let i = 0; i < checks.hashes.length; i++) {
+                const start = i * checks.chunkSize;
+                const bytes = await blob.slice(start, start + checks.chunkSize).arrayBuffer();
+                if (await digest(bytes) !== checks.hashes[i]) throw interrupted("续传校验失败");
+            }
+            return blob;
+        }
+        let attempts = 0;
+        function interrupted(reason, allowRestart = false) {
+            const error = Error("基础包 ZIP 传输中断（" + reason + "），请重试或导入完整基础包 ZIP");
+            error.restart = allowRestart && !retried && offset <= 4 * 1024 * 1024;
+            return error;
+        }
+        async function resume() {
+            await reader.cancel().catch(() => {});
+            // Share one retry budget across all interruptions in this transfer.
+            while (attempts < 3) {
+                const delay = 1000 * 2 ** attempts++;
+                await new Promise(resolve => setTimeout(resolve, delay));
+                const next = await fetch(url, {
+                    cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"}
+                }).catch(() => null);
+                if (!next || next.status >= 500 || next.status === 408) {
+                    await next?.body?.cancel().catch(() => {});
+                    continue;
+                }
+                // Never append a full response or bytes from a different release.
+                const range = next.headers.get("Content-Range");
+                const hidden = tag === null || range === null;
+                const expected = "bytes " + offset + "-" + (total - 1) + "/" + total;
+                if (next.status !== 206 || !next.body || next.headers.get("ETag") !== tag ||
+                    next.headers.has("Content-Encoding") || (range !== null && range !== expected) ||
+                    (hidden && (!pinned || Number(next.headers.get("Content-Length")) !== total - offset))) {
+                    await next.body?.cancel().catch(() => {});
+                    throw interrupted("续传响应不匹配");
+                }
+                if (hidden) verifyResume = true;
+                reader = next.body.getReader();
+                return;
+            }
+            throw interrupted("续传重试已用尽", true);
+        }
         // Check the first local header before downloading a large Deflate archive.
         const prefix = new Uint8Array(10);
         function checkCompression(bytes) {
@@ -74,6 +129,10 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
             for (;;) {
                 const chunk = await reader.read().catch(() => null);
                 if (chunk && !chunk.done) {
+                    if (!encoded && total > 0 && offset + chunk.value.length > total) {
+                        await reader.cancel().catch(() => {});
+                        throw interrupted("响应长度超出预期");
+                    }
                     if (offset < prefix.length) {
                         try { checkCompression(chunk.value); }
                         catch (error) {
@@ -83,32 +142,10 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
                     }
                     return chunk;
                 }
-                if (chunk && (!total || offset === total || response.headers.has("Content-Encoding")))
-                    return chunk;
-                const interrupted = Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
-                // Without usable Range metadata, limit wasted downloads to 4 MiB.
-                interrupted.restart = !retried && offset <= 4 * 1024 * 1024;
-                if (retried || !Number.isSafeInteger(total) || offset >= total ||
-                    !/^"[^"]*"$/.test(tag) || response.headers.has("Content-Encoding"))
-                    throw interrupted;
-                retried = true;
-                await reader.cancel().catch(() => {});
-                // Never append a full response or bytes from a different release.
-                const next = await fetch(url, {
-                    cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"}
-                }).catch(() => null);
-                if (!next || next.status >= 500 || next.status === 408) {
-                    await next?.body?.cancel().catch(() => {});
-                    throw interrupted;
-                }
-                interrupted.restart = false;
-                if (next.status !== 206 || !next.body || next.headers.get("ETag") !== tag ||
-                    next.headers.has("Content-Encoding") ||
-                    next.headers.get("Content-Range") !== "bytes " + offset + "-" + (total - 1) + "/" + total) {
-                    await next?.body?.cancel().catch(() => {});
-                    throw interrupted;
-                }
-                reader = next.body.getReader();
+                if (chunk && (!total || offset === total || encoded)) return chunk;
+                if (!canResume || offset >= total || retried)
+                    throw interrupted(chunk ? "响应提前结束" : "读取中断", true);
+                await resume();
             }
         }
         let handle, disk;
@@ -134,11 +171,13 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
                 },
                 cancel:reason => reader.cancel(reason)
             });
-            try { return await new Response(stream).blob(); }
+            let blob;
+            try { blob = await new Response(stream).blob(); }
             catch (error) {
                 if (error.stopDownload || error.restart !== undefined) throw error;
                 throw Error("基础包 ZIP 传输中断，请重试或导入完整基础包 ZIP");
             }
+            return await verified(blob);
         }
         try {
             await disk.truncate(0);
@@ -159,7 +198,7 @@ async function receiveArchive(url, root, name, onProgress, retried = false) {
             await reader.cancel().catch(() => {});
         }
         stage = "获取文件";
-        return await handle.getFile();
+        return await verified(await handle.getFile());
     } catch (error) {
         const type = name === "radio-repair.zip" ? "电台修复包" : "完整基础包";
         error.download = [type, stage, progressBucket(offset, total)].join(" ");

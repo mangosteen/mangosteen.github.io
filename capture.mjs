@@ -19,7 +19,8 @@ async function resumeAudio(ctx, signal) {
     }
 }
 
-export async function capture(readFiles, libraries, signal, onResult, onError, period, onBacklog, settings, onSamples, diagnosis, onStage = () => {}) {
+export async function capture(readFiles, libraries, signal, onResult, onError, period, onBacklog,
+    settings, onSamples, diagnosis, onStage = () => {}, build) {
     let stage = "context";
     function enter(next) {
         stage = next;
@@ -52,7 +53,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         enter("engine");
         const resources = await readFiles(signal);
         if (signal.aborted) return;
-        worker = await openEngine(resources, ctx.sampleRate, channels, libraries, signal);
+        worker = await openEngine(resources, ctx.sampleRate, channels, libraries, signal, build);
         worker.postMessage({type:"configure", settings});
         if (signal.aborted) { close(); return; }
         enter("samples");

@@ -1,4 +1,5 @@
 importScripts("engine.js");
+const workerBuild = "96f226b5e9";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
@@ -37,12 +38,32 @@ async function loadEngine() {
     }
 }
 
-let stage;
+let stage, failedFile;
+function recoverReads(fs, files) {
+    const read = fs.stream_ops.read;
+    const paths = new WeakMap(Object.entries(files).map(([path, file]) => [file, path]));
+    fs.stream_ops.read = function (stream, buffer, offset, length, position) {
+        try {
+            return read.call(this, stream, buffer, offset, length, position);
+        } catch (error) {
+            if (error.name !== "NotReadableError") throw error;
+            // A transient reader failure need not discard the current programme.
+            fs.reader = new FileReaderSync();
+            try {
+                return read.call(this, stream, buffer, offset, length, position);
+            } catch (retryError) {
+                failedFile = paths.get(stream.node.contents);
+                throw retryError;
+            }
+        }
+    };
+}
 async function start({files, rate, channels, libraries}) {
     const wasmBinary = await loadEngine();
     stage = "创建引擎";
     engine = await createGameSub({wasmBinary});
     stage = "挂载资源";
+    recoverReads(engine.WORKERFS, files);
     for (const name of libraries) {
         engine.FS.mkdir("/" + name);
         const blobs = Object.entries(files).filter(([path]) => path.startsWith(name + "/"))
@@ -53,10 +74,13 @@ async function start({files, rate, channels, libraries}) {
     session = new engine.Session(libraries, rate, channels);
 }
 self.onmessage = async ({data}) => {
+    failedFile = undefined;
     try {
         if (data.type === "start") {
+            if (data.build && data.build !== workerBuild)
+                return postMessage({type:"mismatch", build:workerBuild});
             await start(data);
-            postMessage({type: "ready"});
+            postMessage({type:"ready", build:workerBuild});
         } else if (data.type === "configure") {
             stage = "配置识别";
             const {silence,gain,sensitivity,mic} = data.settings;
@@ -84,7 +108,7 @@ self.onmessage = async ({data}) => {
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
     } catch (error) {
-        postMessage({type:"error", stage, name:error?.name || "Error",
+        postMessage({type:"error", build:workerBuild, stage, failedFile, name:error?.name || "Error",
             message:error?.message || String(error)});
     }
 };

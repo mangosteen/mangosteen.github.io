@@ -13,7 +13,7 @@ function requestManifest(url) {
     return requestBase(url, label, "json");
 }
 
-async function install(archive, root) {
+async function install(archive, root, build) {
     context.stage = "manifest";
     let {manifest, url} = await requestManifest("./base/v2.2.5.2/manifest.json");
     let entries;
@@ -111,7 +111,8 @@ async function install(archive, root) {
                             const amount = total ? Math.floor(received / total * 100) + "%" : mib + " MiB";
                             postMessage({status:"正在下载基础包 ZIP：" + amount});
                         };
-                        const zip = await downloadArchive(archiveUrl, downloadRoot, "base-download.zip", reportProgress);
+                        const zip = await downloadArchive(archiveUrl, downloadRoot,
+                            "base-download.zip", reportProgress, manifest.archiveChecks);
                         entries = await openBaseArchive(zip, manifest.files);
                     }
                     chunks ||= archiveChunks(entries.get(file.path), file);
@@ -135,7 +136,7 @@ async function install(archive, root) {
         }
     }
     context.stage = "verify engine";
-    const worker = await openEngine(await getFiles(manifest), 11025, 1, libraryIds);
+    const worker = await openEngine(await getFiles(manifest), 11025, 1, libraryIds, undefined, build);
     worker.terminate();
     context.stage = "save state";
     if (previous && previous.version !== manifest.version) {
@@ -152,7 +153,7 @@ self.onmessage = async ({data}) => {
             if (!lock) return false;
             context.stage = "getDirectory";
             const root = await packDirectory();
-            try { await install(data?.file, root); context.stage = "cleanup"; }
+            try { await install(data?.file, root, data?.build); context.stage = "cleanup"; }
             finally {
                 for (const name of ["base-download.zip", "radio-repair.zip"]) try { await root?.removeEntry(name); }
                 catch (e) { if (!["NotFoundError", "SecurityError"].includes(e.name)) throw e; }

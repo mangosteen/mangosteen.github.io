@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "20ae7342a8";
+const appVersion = "96f226b5e9";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -191,14 +191,24 @@ setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
 let retryTimer, retryCount = 0, manualResume = false;
 let baseManifest, policeManifest, reopenFiles = false;
+let failedFile;
 async function readFiles(signal) {
     if (!reopenFiles) return files;
-    const base = baseManifest, police = policeManifest;
+    const base = baseManifest, police = policeManifest, key = failedFile;
     const fresh = await getFiles(base);
     if (police) Object.assign(fresh, await getFiles(police));
+    // Detach just the unreadable file from its storage snapshot. Never buffer a large police pack.
+    const file = fresh[key];
+    if (!signal.aborted && file && file.size <= 80 * 1024 * 1024) {
+        try {
+            const bytes = await file.arrayBuffer();
+            if (bytes.byteLength === file.size) fresh[key] = new Blob([bytes]);
+        } catch { /* The fresh snapshot can still work with synchronous slice reads. */ }
+    }
     if (!signal.aborted && base === baseManifest && police === policeManifest) {
         files = fresh;
         reopenFiles = false;
+        failedFile = undefined;
     }
     return fresh;
 }
@@ -213,8 +223,12 @@ function showError(error) {
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
     const readFailure = ["NotReadableError", "NotFoundError"].includes(error.name);
-    if (readFailure && error.engineStage) reopenFiles = true;
-    const recoverable = readFailure || error.name === "AbortError";
+    const nativeFailure = error.name === "NativeEngineError";
+    if ((readFailure || nativeFailure) && error.engineStage) {
+        reopenFiles = true;
+        failedFile = error.failedFile;
+    }
+    const recoverable = readFailure || nativeFailure || error.name === "AbortError";
     const reason = error.missingMicrophone
         ? "未找到麦克风，请检查输入设备" : error.message;
     if (error.audioPaused) {
@@ -223,7 +237,7 @@ function showError(error) {
         status("浏览器暂停了麦克风，请点按恢复以重新启用音频");
         return;
     }
-    if (enabled() && recoverable && retryCount < 3) {
+    if (enabled() && recoverable && retryCount < (nativeFailure ? 1 : 3)) {
         status(reason + "，正在等待自动重连…");
         el("toggle").textContent = "停止识别";
         cancelRetry();
@@ -234,10 +248,11 @@ function showError(error) {
     manualResume = recoverable;
     el("toggle").textContent = "点按恢复";
     if (recoverable) {
-        status(reopenFiles ? "读取识别库失败，请点按恢复或检查资源包" : reason + "，请点按恢复");
+        status(nativeFailure ? reason : reopenFiles ?
+            "读取识别库失败，请点按恢复或检查资源包" : reason + "，请点按恢复");
         return;
     }
-    status(error.name === "NotAllowedError" ? "麦克风未获授权，请在 Safari 网站设置中允许后恢复。" : error.message);
+    status(error.name === "NotAllowedError" ? "麦克风未获授权，请在浏览器的网站设置中允许后恢复。" : error.message);
 }
 const scope = microphoneScope(el("scopeToggle"), el("scopePanel"), el("scopeCanvas"), el("scopeLabel"));
 const diagnosis = setupDiagnosis({
@@ -271,7 +286,7 @@ const session = new ForegroundSession({
         }, diagnosis, stage => {
             if (stage === "stable") retryCount = 0;
             diagnosis.event("capture-stage", {stage});
-        });
+        }, appVersion);
     }
 });
 async function sync() {
@@ -342,6 +357,7 @@ async function refresh() {
     baseManifest = base;
     policeManifest = null;
     reopenFiles = false;
+    failedFile = undefined;
     const police = await state("police");
     libraries = libraryIds.filter(id => prefs[id]);
     if (police && !policeWorker) el("policeStatus").textContent = files ? "警用包已就绪" : "警用包已导入，安装基础字幕包后即可识别。";
@@ -436,7 +452,7 @@ function installBase(file) {
         } else if (data.status) el("progress").textContent = data.status;
         else el("progress").textContent = Math.floor(data.progress * 100) + "%";
     };
-    worker.postMessage({file});
+    worker.postMessage({file, build:appVersion});
 }
 el("install").onclick = () => installBase();
 el("importBase").onchange = e => {
@@ -538,7 +554,7 @@ function managePolice(command) {
         await session.update(false, false); await refresh();
     };
     worker.postMessage({busy:audioBusy});
-    worker.postMessage(command.file ? {fileSize:command.file.size} : command);
+    worker.postMessage(command.file ? {fileSize:command.file.size, build:appVersion} : command);
 }
 el("importPolice").onchange = e => {
     const file = e.target.files[0];

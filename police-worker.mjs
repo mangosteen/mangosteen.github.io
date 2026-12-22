@@ -140,7 +140,7 @@ self.onmessage = async ({data}) => {
             await unpack(root, zip, manifest);
             context.stage = "verify engine";
             const files = await getFiles(manifest);
-            const worker = await openEngine(files, 11025, 1, ["police"], controller.signal);
+            const worker = await openEngine(files, 11025, 1, ["police"], controller.signal, data.build);
             worker.terminate();
             await yieldToAudio();
             context.stage = "save state";
