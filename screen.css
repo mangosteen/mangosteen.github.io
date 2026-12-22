@@ -77,6 +77,22 @@ main section p { color: #cfc5d0; }
 #lines p { color: inherit; }
 #settings summary { font-weight: 650; cursor: pointer; }
 #settings[open] summary { margin-bottom: 1rem; }
+.caption-colors {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .75rem 1rem;
+    margin: 0;
+    padding: .75rem;
+    border: 1px solid #635568;
+    border-radius: .55rem;
+}
+.caption-colors label { justify-content: space-between; }
+.caption-colors input { width: 2.75rem; height: 2rem; cursor: pointer; }
+@media (max-width: 40rem) {
+    .caption-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .caption-colors label { gap: .25rem; font-size: .9rem; }
+}
 
 .recognition-controls { justify-content: flex-start; }
 .recognition-controls > label { margin-inline-start: auto; }

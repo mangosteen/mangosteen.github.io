@@ -5,7 +5,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs";
 const el = id => document.getElementById(id);
-const appVersion = "96f226b5e9";
+const appVersion = "93ce8e29a6";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -153,7 +153,8 @@ for (const input of controls) {
 function styleCaptions() {
     const lines = el("lines");
     lines.style.fontSize = prefs.font + "px";
-    lines.style.color = prefs.color;
+    // Keep the original radio colour preference as the fallback.
+    lines.style.color = prefs[result?.library + "Color"] || prefs.color;
     const countLabel = prefs.captionCount + "句";
     const label = el("captionCountLabel");
     if (label) label.value = countLabel;
@@ -181,7 +182,9 @@ function paint() {
     el("next").textContent = lines.next.map(caption).join("\n");
 }
 function render(value) {
+    const previousLibrary = result?.library;
     result = active ? playbackAfterMatch(result, value) : null;
+    if (result?.library !== previousLibrary) styleCaptions();
     paint();
     if (prefs.debug && value) el("diagnostics").textContent =
         value.sampleRate + " Hz · " + value.channels + " 声道 · " + value.matchMs.toFixed(1) +
