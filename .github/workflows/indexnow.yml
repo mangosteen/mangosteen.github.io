@@ -1,0 +1,110 @@
+name: IndexNow
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: indexnow-main
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait for this commit to be published on GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..60}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA" \
+              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment")][0] |
+                    .conclusion // .status // "waiting"')
+            case "$state" in
+              success) break ;;
+              waiting|queued|in_progress|pending|requested) sleep 10 ;;
+              *) echo "Pages deployment: $state"; exit 1 ;;
+            esac
+          done
+          if [[ "$state" != success ]]; then echo "Pages deployment timed out"; exit 1; fi
+
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/indexnow.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /sitemap.xml
+            /indexnow.txt
+
+      - name: Notify IndexNow of added, updated and deleted pages
+        env:
+          PREVIOUS: ${{ steps.pages.outputs.previous }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from urllib.request import Request, urlopen
+
+          host = "mangosteen.github.io"
+          origin = "https://" + host
+          key_url = origin + "/indexnow.txt"
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True)
+
+          def pages(rev):
+              if not rev:
+                  return {}
+              blobs = {}
+              for row in git("ls-tree", "-r", rev).splitlines():
+                  meta, path = row.split("\t", 1)
+                  if path.endswith("index.html"):
+                      blobs[path] = meta.split()[-1]
+              sitemap = ET.fromstring(git("show", rev + ":sitemap.xml"))
+              result = {}
+              for entry in sitemap.findall("{*}url"):
+                  url = entry.findtext("{*}loc")
+                  path = urlsplit(url).path
+                  if url != origin + path or not path.endswith("/") or url in result:
+                      raise ValueError(f"Expected unique canonical page: {url}")
+                  result[url] = (blobs[path[1:] + "index.html"], entry.findtext("{*}lastmod"))
+              if not result:
+                  raise ValueError("Empty sitemap")
+              return result
+
+          # A failed or superseded deployment must not lose pending URL changes.
+          previous = pages(os.environ["PREVIOUS"])
+          current = pages("HEAD")
+          changed = [url for url in current if current[url] != previous.get(url)]
+          changed.extend(url for url in previous if url not in current)
+          if not changed:
+              print("No page changes")
+              raise SystemExit(0)
+
+          key = Path("indexnow.txt").read_text().strip()
+          with urlopen(key_url, timeout=20) as response:
+              if response.read().decode().strip() != key:
+                  raise ValueError("IndexNow verification file is not live")
+          data = {"host": host, "key": key, "keyLocation": key_url, "urlList": changed}
+          request = Request("https://api.indexnow.org/indexnow", json.dumps(data).encode(),
+                            {"Content-Type": "application/json; charset=utf-8"})
+          with urlopen(request, timeout=30) as response:
+              if response.status not in (200, 202):
+                  raise RuntimeError(f"Unexpected IndexNow status: {response.status}")
+              print(f"IndexNow received {len(changed)} URLs (HTTP {response.status})")
+          PY

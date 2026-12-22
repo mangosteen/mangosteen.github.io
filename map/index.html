@@ -4,20 +4,20 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#18121e">
-    <meta name="description" content="在 GTA6 中文互动地图上探索列奥尼达，按地区和类别筛选收藏品与地点，标记已找到的点位。">
+    <meta name="description" content="在 GTA6 中文互动地图上按地区筛选可卡因火烈鸟、收藏卡和 SCOOP 集装箱，查看附近点位，标记已找到的收藏品，或复制链接分享当前视野。">
 <meta property="og:site_name" content="GTA6助手">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:url" content="https://mangosteen.github.io/map/">
-<meta property="og:title" content="收藏品互动地图与列奥尼达点位查询｜GTA6助手">
-<meta property="og:description" content="在 GTA6 中文互动地图上探索列奥尼达，按地区和类别筛选收藏品与地点，标记已找到的点位。">
+<meta property="og:title" content="GTA6互动地图中文版 - 收藏品位置与全收集地图">
+<meta property="og:description" content="在 GTA6 中文互动地图上按地区筛选可卡因火烈鸟、收藏卡和 SCOOP 集装箱，查看附近点位，标记已找到的收藏品，或复制链接分享当前视野。">
 <meta property="og:image" content="https://mangosteen.github.io/palm-dawn.webp">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="收藏品互动地图与列奥尼达点位查询｜GTA6助手">
-<meta name="twitter:description" content="在 GTA6 中文互动地图上探索列奥尼达，按地区和类别筛选收藏品与地点，标记已找到的点位。">
+<meta name="twitter:title" content="GTA6互动地图中文版 - 收藏品位置与全收集地图">
+<meta name="twitter:description" content="在 GTA6 中文互动地图上按地区筛选可卡因火烈鸟、收藏卡和 SCOOP 集装箱，查看附近点位，标记已找到的收藏品，或复制链接分享当前视野。">
 <meta name="twitter:image" content="https://mangosteen.github.io/palm-dawn.webp">
     <link rel="canonical" href="https://mangosteen.github.io/map/">
-    <title>收藏品互动地图与列奥尼达点位查询｜GTA6助手</title>
+    <title>GTA6互动地图中文版 - 收藏品位置与全收集地图</title>
     <script defer src="../analytics.js"></script>
     <script>
       window.addEventListener("error", function (event) {
@@ -26,9 +26,16 @@
         if (message) message.textContent = "地图加载失败，请检查网络后刷新，或在系统浏览器中打开。";
       }, true);
     </script>
-    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=8c2c6f6fdb"></script>
+    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=1b6db58c5a"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DZzE_B7Y.css">
-  <link rel="stylesheet" href="../tabs.css"></head>
+    <link rel="stylesheet" href="../tabs.css">
+    <style>
+      #mapIntro { max-width: 40rem; max-height: 100%; margin: auto; padding: 1.25rem; overflow: auto; }
+      #mapGuide { padding: 0 .5rem; font-size: .875rem; line-height: 1.6; }
+      #mapGuide summary { cursor: pointer; padding: .6rem 0; font-weight: 600; }
+      #mapGuide p { margin: 0 0 .75rem; }
+    </style>
+  </head>
   <body>
     <header class="site-header">
   <a class="site-brand" href="../" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
@@ -40,9 +47,21 @@
     <a href="../guides/">必备攻略</a><a href="../save-editor/">游戏修改</a><a href="../rankings/">排行榜</a>
   </nav>
 </header>
-    <div id="app"><section><h1>GTA6 收藏品互动地图</h1>
-      <p role="status"><strong>地图加载中…</strong> 首次加载可能较慢，请耐心等待。</p>
-      <p>按地区和类别查找列奥尼达的收藏品与地点，在互动地图中标记已找到的点位。也可以打开<a href="../progress/zh/dex/collections/">收藏品图鉴</a>查阅条目，或在<a href="../progress/zh/tracker/">收集清单</a>记录进度。</p>
-    </section></div>
+    <div id="app">
+      <section id="mapIntro">
+        <h1>GTA6 收藏品互动地图</h1>
+        <p role="status">启用 JavaScript 后即可在地图上筛选位置、标记收集进度。</p>
+        <details id="mapGuide" open>
+          <summary>收藏品位置与收集指南</summary>
+          <p>在列奥尼达地图上按地区和类别筛选点位。收集品中有 125 个可卡因火烈鸟、603 个收藏卡点位和 369 个 SCOOP 集装箱。</p>
+          <p>放大地图后，展开“当前视野”查看附近点位。找到目标后点“标记为已找到”，再勾选“隐藏已找到”，就能只看剩余点位。</p>
+          <p>想核对物品名称或记录进度，可以查看<a href="../progress/zh/dex/collections/">收藏品图鉴</a>和<a href="../progress/zh/tracker/">收集清单</a>。</p>
+          <p>练习射击时，在“活动”中找射击场，再对照<a href="../guides/griffin-gold/">格里芬靶场全金攻略</a>或<a href="../guides/rodgers-gold/">罗杰斯牧场靶场全金攻略</a>。</p>
+        </details>
+      </section>
+    </div>
+    <script>
+      document.querySelector("#mapIntro [role=status]").textContent = "地图加载中… 首次加载可能较慢，请耐心等待。";
+    </script>
   </body>
 </html>
