@@ -79,17 +79,49 @@
   </nav>
 </header>
 <main>
+<div id="voiceLab" hidden>
+  <div class="lab-title">
+    <h1>同声传译 <small>实验室</small></h1>
+    <a href="./">← 返回普通字幕</a>
+  </div>
+  <details class="lab-guide" open>
+    <summary>操作指南 <small>手柄分线 · USB-C 输入 · 朗读</small></summary>
+    <ol>
+      <li><strong>分出游戏声音</strong>把双耳机分线器插进 PS5 手柄的 3.5 mm 耳机孔，一路接耳机。将 PS5 的“输出至耳机”设为所有音频。</li>
+      <li><strong>连接手机或 iPad</strong>另一路用支持线路录音的 3.5 mm → USB-C 对录线接入。普通耳机转接线无法反向录音。先调低手柄音量。</li>
+      <li><strong>确认输入，开启朗读</strong>安装<a href="#basePacks">基础字幕包</a>，开始识别并允许麦克风。在底部 <a href="#scopeToggle">Debug</a> 确认波形跟随游戏声音，再开启朗读。</li>
+    </ol>
+    <p>仅朗读字幕包中已匹配的中文。声音由手机或 iPad 播放，分线器不会把中文送回手柄耳机。若浏览器仍用内置麦克风，外放可能干扰识别。</p>
+  </details>
+  <div class="voice-panel">
+    <button id="readChinese" aria-pressed="false">开启朗读</button>
+    <label>中文音色<select id="voiceName"><option value="">系统默认中文</option></select></label>
+    <label>语速 <output id="rateValue" for="voiceRate"></output>
+      <input id="voiceRate" type="range" min="0.7" max="2" step="0.1" value="1.1">
+    </label>
+    <label>音量 <output id="volumeValue" for="voiceVolume"></output>
+      <input id="voiceVolume" type="range" min="0" max="100" step="5" value="85">
+    </label>
+    <button id="testVoice">试听</button>
+  </div>
+  <small id="voiceStatus" role="status"></small>
+</div>
 <section class="display" aria-label="实时字幕"><div class="display-status"><small id="status" role="status">检查基础包…</small><small id="offline">检查离线资源…</small></div>
 <div class="radio-intro" id="radioIntro">
   <h1>游戏电台字幕</h1>
   <p>用麦克风识别游戏声音，作为副屏实时滚动展示中文字幕。<br>不再发愁听不懂 警台/电台/NPC 对话。</p>
   <a class="intro-action" href="#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
 </div>
+<a class="lab-entry" href="?lab=voice">
+  <b><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9v4m4-8v12m4-15v18m4-14v10m4-7v4"/></svg>同声传译</b>
+  <small>实验功能，中文语音播报字幕，省却读屏烦恼</small>
+</a>
 <div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
 <nav class="recognition-controls"><button id="toggle" disabled>开始识别</button>
 <button id="enterFullscreen" aria-haspopup="dialog" aria-describedby="fullscreenHint">全屏字幕</button>
 <small id="fullscreenHint">轻点画面或按 Esc 退出全屏</small>
 <button id="keepAwake" aria-pressed="false">保持屏幕常亮</button>
+<a class="lab-link" href="?lab=voice">同声传译 <small>实验功能</small></a>
 <div class="feedback-links" role="group" aria-labelledby="feedback-label">
     <span id="feedback-label">问题反馈：</span>
     <a href="https://b23.tv/qKYfXfq" target="_blank" rel="noopener noreferrer">B站留言</a>

@@ -65,7 +65,7 @@ main { padding: 0 clamp(.75rem, 2.5vw, 2.5rem) 2rem; }
 .radio-intro { grid-row: 2; align-self: end; max-width: 32rem; padding-bottom: clamp(.5rem, 3vh, 2.5rem); }
 .radio-intro h1 { margin: 0; color: #fff7ed; font-size: clamp(2.25rem, 5.6vw, 5.25rem); line-height: 1.15; letter-spacing: -.04em; }
 .radio-intro p { color: #eee0e9; max-width: 27rem; margin: 1rem 0 1.5rem; }
-.radio-intro:not([hidden]) + #lines { display: none; }
+.radio-intro:not([hidden]) ~ #lines { display: none; }
 .intro-action, button { background: #ffc297; color: #221522; border-radius: .55rem; font-weight: 650; }
 .intro-action { display: inline-flex; align-items: center; gap: .8rem; padding: .7rem 1rem; text-decoration: none; }
 button:hover:not(:disabled), .intro-action:hover { background: #ffdbba; }
@@ -130,3 +130,82 @@ main section p { color: #cfc5d0; }
     opacity: 0;
 }
 body.captions-only > :not(#captionView) { display: none !important; }
+
+.lab-entry, .lab-link { text-decoration: none; }
+.lab-entry {
+    position: absolute;
+    right: clamp(1rem, 4vw, 3rem);
+    bottom: clamp(1rem, 4vw, 3rem);
+    display: grid;
+    justify-items: end;
+    gap: .4rem;
+    max-width: calc(100% - 2rem);
+    text-align: right;
+}
+.lab-entry b, .lab-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .55rem .9rem;
+    color: #ffcedb;
+    background: #322034;
+    border: 1px solid #aa6986;
+    border-radius: .6rem;
+    font-weight: 650;
+}
+.lab-entry b { background: var(--site-gradient); color: #28192b; border: 0; padding: .75rem 1.35rem; }
+.lab-link small { color: inherit; font-weight: 400; }
+.lab-entry:hover b, .lab-link:hover { filter: brightness(1.14); }
+.lab-entry small { color: white; background: #211424de; padding: .2rem .6rem; border-radius: .35rem; }
+.voice-lab :is(.lab-entry, .lab-link) { display: none; }
+.lab-title, .voice-panel { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.lab-title { justify-content: space-between; padding: 1rem 0; }
+.lab-title h1 { font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; }
+.lab-title small {
+    font-size: .8rem;
+    vertical-align: middle;
+    color: #ffc6d9;
+    border: 1px solid #925770;
+    padding: .2rem .55rem;
+    border-radius: 1rem;
+}
+.lab-guide {
+    padding: .9rem 1.25rem;
+    background: linear-gradient(105deg,#2e2039,#2a1b24);
+    border-radius: .85rem;
+    border: 1px solid #594156;
+}
+.lab-guide summary { font-weight: 700; cursor: pointer; color: #ffd1ac; }
+.lab-guide summary small { margin-left: .5rem; font-size: .82rem; font-weight: 400; }
+.lab-guide ol { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.6rem; padding: 0; }
+.lab-guide li { list-style: decimal-leading-zero inside; color: #ded3e1; font-size: .92rem; }
+.lab-guide li::marker { color: #ff99ba; font-weight: bold; }
+.lab-guide strong { color: white; font-size: 1rem; }
+.lab-guide strong::after { content: ""; display: block; height: .4rem; }
+.lab-guide p { border-top: 1px solid #554051; padding-top: .75rem; margin: 0; font-size: .86rem; color: #d8c3cc; }
+.voice-panel { padding: 1rem 0 .5rem; }
+.voice-panel label { display: block; font-size: .9rem; min-width: 0; }
+.voice-panel input, .voice-panel select { display: block; margin: .3rem 0 0; }
+.voice-panel output { float: right; color: #ffc297; }
+.voice-panel select { width: 100%; max-width: 19rem; padding: .3rem; }
+.voice-panel input { width: 100%; min-height: 1.6rem; }
+.voice-panel label:first-of-type { flex: 1 1 12rem; max-width: 19rem; }
+.voice-panel label:not(:first-of-type) { flex: 1 1 8rem; max-width: 12rem; }
+#testVoice, #readChinese[aria-pressed=true] { color: #ffd5de; background: #382437; border: 1px solid #a86b88; }
+.voice-lab .display { height: clamp(20rem, 40vh, 32rem); padding: clamp(1rem, 2vw, 2rem); }
+.voice-lab .radio-intro h1 { font-size: 2rem; }
+.voice-lab .radio-intro p { margin: .5rem 0 1rem; }
+.voice-lab.watching .recognition-controls { opacity: 1; }
+@media (max-width: 58rem), (max-height: 36rem) {
+    .radio-intro:not([hidden]) ~ .lab-entry { position: static; grid-row: 3; justify-self: end; }
+    .display:has(.radio-intro:not([hidden])) { grid-template-rows: auto 1fr auto; }
+    .lab-guide ol { grid-template-columns: 1fr; gap: .8rem; }
+}
+@media (max-width: 40rem) {
+    .voice-panel { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
+    .voice-panel label:first-of-type { grid-column: 1/-1; max-width: none; }
+    .voice-panel select { max-width: none; }
+    #testVoice { grid-row: 1; grid-column: 2; }
+    .lab-title { gap: .5rem; }
+    .lab-title a, .lab-entry small { font-size: .78rem; }
+}
