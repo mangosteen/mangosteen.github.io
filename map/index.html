@@ -21,12 +21,23 @@
     <script defer src="../analytics.js"></script>
     <script>
       window.addEventListener("error", function (event) {
-        if (event.target !== document.getElementById("mapEntry")) return;
+        var entry = document.getElementById("mapEntry");
+        if (event.target !== entry) return;
+        if (!entry.dataset.retried && navigator.onLine) {
+          var retry = document.createElement("script");
+          retry.id = entry.id;
+          retry.type = "module";
+          retry.crossOrigin = entry.crossOrigin;
+          retry.dataset.retried = "1";
+          retry.src = entry.src + "&retry=1";
+          setTimeout(function () { entry.parentNode.replaceChild(retry, entry); }, 1000);
+          return;
+        }
         var message = document.querySelector("#app [role=status]");
         if (message) message.textContent = "地图加载失败，请检查网络后刷新，或在系统浏览器中打开。";
       }, true);
     </script>
-    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=1b6db58c5a"></script>
+    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=48a0822f6f"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DZzE_B7Y.css">
     <link rel="stylesheet" href="../tabs.css">
     <style>

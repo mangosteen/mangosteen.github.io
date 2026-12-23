@@ -1,7 +1,7 @@
-import { packFile } from "./storage.mjs";
-import {requestBase} from "./base-archive.mjs";
+import { packFile } from "./storage.mjs?api=2";
+import {requestBase} from "./base-archive.mjs?api=2";
 import {digest} from "./install.mjs";
-import {zipEntries} from "./zip.mjs";
+import {zipEntries} from "./zip.mjs?api=2";
 
 // Git binary-diff copy instructions address the original, immutable file.
 export function applyDelta(source, program, size) {

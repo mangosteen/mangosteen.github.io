@@ -1,11 +1,11 @@
-import { setupDiagnosis } from "./diagnosis.mjs";
+import { setupDiagnosis } from "./diagnosis.mjs?api=2";
 import { microphoneScope } from "./waveform.mjs";
-import { state, getFiles, libraryIds, packDirectory, removePackFile } from "./storage.mjs";
+import { state, getFiles, libraryIds, packDirectory, removePackFile } from "./storage.mjs?api=2";
 import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
-import { capture } from "./capture.mjs";
+import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "806d2fe825";
+const appVersion = "a329712b73";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -193,27 +193,20 @@ function render(value) {
 setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
 let retryTimer, retryCount = 0, manualResume = false;
+let waitingForInput = false;
 let baseManifest, policeManifest, reopenFiles = false;
-let failedFile;
+let failedRead;
 async function readFiles(signal) {
-    if (!reopenFiles) return files;
-    const base = baseManifest, police = policeManifest, key = failedFile;
+    if (!reopenFiles) return {files};
+    const base = baseManifest, police = policeManifest, recovery = failedRead;
     const fresh = await getFiles(base);
     if (police) Object.assign(fresh, await getFiles(police));
-    // Detach just the unreadable file from its storage snapshot. Never buffer a large police pack.
-    const file = fresh[key];
-    if (!signal.aborted && file && file.size <= 80 * 1024 * 1024) {
-        try {
-            const bytes = await file.arrayBuffer();
-            if (bytes.byteLength === file.size) fresh[key] = new Blob([bytes]);
-        } catch { /* The fresh snapshot can still work with synchronous slice reads. */ }
-    }
     if (!signal.aborted && base === baseManifest && police === policeManifest) {
         files = fresh;
         reopenFiles = false;
-        failedFile = undefined;
+        failedRead = undefined;
     }
-    return fresh;
+    return {files:fresh, recovery};
 }
 function cancelRetry() {
     clearTimeout(retryTimer);
@@ -223,13 +216,15 @@ function showError(error) {
     if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", error);
     diagnosis.event("error", {name:error.name, message:error.message});
     active = false;
+    waitingForInput = Boolean(error.missingMicrophone || error.inputDisconnected);
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
     const readFailure = ["NotReadableError", "NotFoundError"].includes(error.name);
     const nativeFailure = error.name === "NativeEngineError";
     if ((readFailure || nativeFailure) && error.engineStage) {
         reopenFiles = true;
-        failedFile = error.failedFile;
+        failedRead = error.failedFile
+            ? {file:error.failedFile, position:error.failedPosition} : undefined;
     }
     const recoverable = readFailure || nativeFailure || error.name === "AbortError";
     const reason = error.missingMicrophone
@@ -266,6 +261,7 @@ const diagnosis = setupDiagnosis({
 const session = new ForegroundSession({
     readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
     async start(signal) {
+        waitingForInput = false;
         signal.addEventListener("abort", () => { diagnosis.event("capture-stop"); scope.reset(); active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
         status("正在连接麦克风…");
         el("toggle").textContent = "停止识别";
@@ -307,6 +303,7 @@ async function sync() {
     catch (error) { showError(error); }
 }
 el("toggle").onclick = async () => {
+    waitingForInput = false;
     if (active || retryTimer !== undefined) {
         cancelRetry();
         retryCount = 0;
@@ -320,6 +317,14 @@ el("toggle").onclick = async () => {
         await sync();
     }
 };
+navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
+    if (!waitingForInput || !enabled() || !navigator.mediaDevices.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (!waitingForInput || !enabled() || !devices.some(d => d.kind === "audioinput")) return;
+    waitingForInput = false;
+    manualResume = false;
+    await sync();
+});
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
     if (active && files) reopenFiles = true;
@@ -335,12 +340,16 @@ async function holdVersion(version) {
     if (heldVersion === version) return;
     releaseVersion?.();
     heldVersion = version;
-    await new Promise(ready => {
+    await new Promise((ready, reject) => {
         navigator.locks.request("base-reader-" + version, {mode:"shared"}, () =>
-            new Promise(release => { releaseVersion = release; ready(); }));
+            new Promise(release => { releaseVersion = release; ready(); })).catch(error => {
+                heldVersion = undefined;
+                reject(error);
+            });
     });
 }
 async function refresh() {
+    if (missing.length) return false;
     const installed = await state("base");
     let base = installed;
     if (base) {
@@ -360,7 +369,7 @@ async function refresh() {
     baseManifest = base;
     policeManifest = null;
     reopenFiles = false;
-    failedFile = undefined;
+    failedRead = undefined;
     const police = await state("police");
     libraries = libraryIds.filter(id => prefs[id]);
     if (police && !policeWorker) el("policeStatus").textContent = files ? "警用包已就绪" : "警用包已导入，安装基础字幕包后即可识别。";
@@ -422,7 +431,7 @@ function installBase(file) {
     el("importBase").disabled = true;
     el("install").disabled = true;
     navigator.storage?.persist?.().catch(() => {});
-    const worker = new Worker("./install-worker.mjs", {type:"module"});
+    const worker = new Worker("./install-worker.mjs?api=2", {type:"module"});
     function finish() {
         worker.terminate();
         el("install").disabled = el("importBase").disabled = false;
@@ -468,17 +477,29 @@ if ("serviceWorker" in navigator) {
 }
 function registerShell(canRetry) {
     let stage = "注册";
-    navigator.serviceWorker.register("./sw.js").then(reg => {
+    const service = navigator.serviceWorker;
+    // A failed update must not hide a working offline shell from the previous visit.
+    service.register("./sw.js", {updateViaCache:"none"}).catch(async error => {
+        const existing = await service.getRegistration().catch(() => null);
+        if (!existing?.active) throw error;
+        window.reportAppError?.("service-worker", Error("更新注册失败，继续使用已安装版本"));
+        return existing;
+    }).then(reg => {
         stage = "等待就绪";
         const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
         notice();
         reg.onupdatefound = () => reg.installing?.addEventListener("statechange", notice);
-        return navigator.serviceWorker.ready;
+        return service.ready;
     })
         .then(reg => {
             stage = "检查离线资源";
             const channel = new MessageChannel();
+            const timeout = setTimeout(() => {
+                channel.port1.close();
+                offlineStatus();
+            }, 10000);
             channel.port1.onmessage = event => {
+                clearTimeout(timeout);
                 shellReady = event.data === true;
                 offlineStatus(); channel.port1.close();
             };
@@ -512,7 +533,7 @@ async function readPoliceSlice(file, start, end) {
 function managePolice(command) {
     if (policeWorker) return;
     el("removePolice").hidden = true;
-    const worker = new Worker("./police-worker.mjs", {type:"module"});
+    const worker = new Worker("./police-worker.mjs?api=2", {type:"module"});
     policeWorker = worker;
     const finish = () => {
         worker.terminate(); policeWorker = null;
@@ -587,6 +608,16 @@ if (missing.length) {
     window.reportAppError?.("unsupported", missing.join("、"));
     el("install").disabled = el("importBase").disabled = true;
     status("当前浏览器缺少：" + missing.join("、") + "。请在新版系统浏览器中打开");
+    el("copyPage").hidden = false;
+    el("copyPage").onclick = async () => {
+        const address = location.origin + location.pathname;
+        try {
+            await navigator.clipboard.writeText(address);
+            el("copyPage").textContent = "网址已复制，请粘贴到系统浏览器";
+        } catch {
+            window.prompt("请复制网址并在系统浏览器中打开", address);
+        }
+    };
 } else {
     el("importPolice").disabled = false;
     refresh().then(resumeDownload).catch(e => {

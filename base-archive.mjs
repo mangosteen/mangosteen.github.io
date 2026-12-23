@@ -1,4 +1,4 @@
-import {rawDecoder, zipEntries} from "./zip.mjs";
+import {rawDecoder, zipEntries} from "./zip.mjs?api=2";
 import {digest} from "./install.mjs";
 
 export async function requestBase(url, label, format) {
@@ -206,13 +206,28 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
     }
 }
 
-export async function openBaseArchive(blob, files) {
-    const entries = await zipEntries(blob);
+function checkBaseEntries(entries, files) {
     for (const file of files) {
-        if (entries.get(file.path)?.size !== file.size)
-            throw Error("基础包 ZIP 版本或文件不匹配：" + file.path);
+        if (!entries.has(file.path)) {
+            if (entries.has("dct.entries.bin"))
+                throw Error("这是警用包，请在警用电台区域导入。基础包请选择完整的 base.zip");
+            if ([...entries.keys()].some(key => key.endsWith("/" + file.path)))
+                throw Error("基础包 ZIP 多了一层目录，请选择未经解压或重新打包的原始 ZIP");
+            throw Error("基础包 ZIP 缺少 " + file.path + "，请选择完整的 base.zip");
+        }
+        if (entries.get(file.path).size !== file.size)
+            throw Error("基础包文件大小与支持的版本不符，请重新下载完整基础包 ZIP");
     }
     return entries;
+}
+
+export async function openBaseArchive(blob, files, loadLegacy) {
+    const entries = await zipEntries(blob);
+    // Only a size difference can distinguish the two supported manifests.
+    if (loadLegacy && files.every(file => entries.has(file.path)) &&
+        files.some(file => entries.get(file.path).size !== file.size))
+        files = await loadLegacy();
+    return checkBaseEntries(entries, files);
 }
 
 // installFile requests only missing chunks, in increasing offset order.

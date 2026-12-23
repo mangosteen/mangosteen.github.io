@@ -1,6 +1,6 @@
 import { InputGain } from "./input-gain.mjs";
 import { PcmQueue } from "./pcm-queue.mjs";
-import { engineError, openEngine } from "./engine-client.mjs";
+import { engineError, openEngine } from "./engine-client.mjs?api=2";
 
 async function resumeAudio(ctx, signal) {
     if (ctx.state === "running" || signal.aborted) return;
@@ -51,9 +51,9 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         const channels = Math.max(1, Math.min(2, stream.getAudioTracks()[0].getSettings().channelCount || 1));
         if (signal.aborted) return;
         enter("engine");
-        const resources = await readFiles(signal);
+        const {files, recovery} = await readFiles(signal);
         if (signal.aborted) return;
-        worker = await openEngine(resources, ctx.sampleRate, channels, libraries, signal, build);
+        worker = await openEngine(files, ctx.sampleRate, channels, libraries, signal, build, recovery);
         worker.postMessage({type:"configure", settings});
         if (signal.aborted) { close(); return; }
         enter("samples");
@@ -77,11 +77,14 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         let resuming = false;
         watchdog = setInterval(async () => {
             if (signal.aborted || document.hidden || resuming) return;
-            if (performance.now() - lastSample >= 10000) return interrupted("麦克风采样中断");
-            if (ctx.state === "running") return;
+            if (ctx.state === "running") {
+                if (performance.now() - lastSample >= 10000) interrupted("麦克风采样中断");
+                return;
+            }
             resuming = true;
             try {
                 await resumeAudio(ctx, signal);
+                lastSample = performance.now();
             } catch (error) {
                 if (!signal.aborted) onError(error);
             } finally { resuming = false; }
@@ -121,7 +124,11 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             send();
         };
         worker.onerror = onError;
-        stream.getAudioTracks()[0].onended = () => interrupted("麦克风已断开");
+        stream.getAudioTracks()[0].onended = () => {
+            const error = new DOMException("麦克风已断开", "AbortError");
+            error.inputDisconnected = true;
+            onError(error);
+        };
     } catch (error) {
         close();
         if (stage === "permission" && error.name === "NotFoundError")

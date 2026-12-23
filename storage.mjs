@@ -120,17 +120,31 @@ export async function openPackDisk(root, file, context) {
     // Both installers always read and replace whole, digest-checked manifest blocks.
     // Assemble Blobs in numeric offset order without allocating a full-file buffer.
     const name = file.sha256;
+    // getAll materializes binary blocks together. Never do that for a large police file.
+    const allowBinary = file.size <= 80 * 1024 * 1024;
     return {
         async read(buffer, {at}) {
             context.stage = "IndexedDB read";
             const part = await state([name, at]);
-            if (!part || part.size !== buffer.length) return 0;
-            buffer.set(new Uint8Array(await part.arrayBuffer()));
+            if (!part || (part.size ?? part.byteLength) !== buffer.length) return 0;
+            buffer.set(new Uint8Array(part instanceof Blob ? await part.arrayBuffer() : part));
             return buffer.length;
         },
         async write(buffer, {at}) {
             context.stage = "IndexedDB write";
-            await state([name, at], new Blob([buffer]));
+            // Some browsers cannot prepare Blob data for IDB. Use an exact copy of this
+            // block after the failed transaction, keeping existing Blob blocks readable.
+            if (!allowBinary || !context.binaryBlocks) {
+                try {
+                    await state([name, at], new Blob([buffer]));
+                    return buffer.length;
+                } catch (error) {
+                    if (!allowBinary || error.name !== "UnknownError") throw error;
+                    context.binaryBlocks = true;
+                }
+            }
+            context.stage = "IndexedDB binary write";
+            await state([name, at], buffer.slice().buffer);
             return buffer.length;
         },
         getSize() { return file.size; },

@@ -12,8 +12,11 @@ export function rawDecoder() {
 }
 
 export async function zipEntries(blob) {
+    if (blob.size < 22) throw Error("ZIP 为空或不完整，请先将完整的原始 ZIP 保存到本机");
     const tailOffset = Math.max(0, blob.size - 65557);
     const tail = await view(blob, tailOffset, 65557);
+    if (tail.byteLength !== blob.size - tailOffset)
+        throw Error("ZIP 尾部读取不完整，请先保存到本机再重新选择");
     let pos = tail.byteLength - 22;
     for (; pos >= 0; pos--) {
         if (tail.getUint32(pos,true) === 0x06054b50 &&

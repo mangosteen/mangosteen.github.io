@@ -1,4 +1,4 @@
-import { state } from "./storage.mjs";
+import { state } from "./storage.mjs?api=2";
 
 export function inputWindow() {
     let frames = 0, count = 0, peak = 0, squares = 0;

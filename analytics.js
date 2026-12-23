@@ -3,6 +3,48 @@
     if (location.origin !== "https://mangosteen.github.io") return;
     var seen = Object.create(null), count = 0;
 
+    // Store only public routes or a known site label, never a URL or search query.
+    var sections = ["/", "/map/", "/cheats/", "/guides/", "/rankings/", "/save-editor/"];
+    var guides = [
+        "chapter-1", "chapter-2", "chapter-3", "chapter-4", "bag-stacking", "alien-rescue",
+        "hell-trial", "radar-drug", "final-flush", "farm-strawberry", "mushroom-course",
+        "iguana-contest", "russo-experiment", "griffin-gold", "rodgers-gold", "range-practice",
+        "golf-practice"
+    ];
+    var progress = [
+        "", "tracker/", "tracker/sources/", "news/", "privacy/", "guides/before-you-start/",
+        "guides/first-hour/", "dex/", "dex/activities/", "dex/animals/", "dex/challenges/",
+        "dex/collections/", "dex/contacts/", "dex/equipment/", "dex/gangs/", "dex/places/",
+        "dex/robberies/", "dex/vehicles/", "dex/weapons/"
+    ];
+    var sites = [
+        "bing.com", "baidu.com", "sogou.com", "so.com", "duckduckgo.com", "yahoo.com",
+        "yandex.com", "yandex.ru", "bilibili.com", "zhihu.com", "github.com", "weixin.qq.com"
+    ];
+    function referral() {
+        if (!document.referrer) return "unknown";
+        try {
+            var from = new URL(document.referrer);
+            if (!/^https?:$/.test(from.protocol)) return "unknown";
+            if (from.origin === location.origin) {
+                var path = from.pathname.replace(/\/index\.html$/, "/");
+                if (sections.indexOf(path) >= 0) return path;
+                var guide = path.match(/^\/guides\/([^/]+)\/$/);
+                if (guide && guides.indexOf(guide[1]) >= 0) return path;
+                var entry = path.match(/^\/progress\/zh\/(.*)$/);
+                if (entry && progress.indexOf(entry[1]) >= 0) return path;
+                return "internal";
+            }
+            var host = from.hostname;
+            if (/(^|\.)google\.(com|com\.hk|com\.tw|co\.jp|co\.uk|com\.sg|de|fr)$/.test(host))
+                return "google.com";
+            for (var i = 0; i < sites.length; i++) {
+                if (host === sites[i] || host.endsWith("." + sites[i])) return sites[i];
+            }
+            return "external";
+        } catch (_) { return "unknown"; }
+    }
+
     function clean(value) {
         return String(value || "")
             .replace(/(?:https?|blob|file|data):\S+|[^\s@]+@[^\s@]+/gi, "[redacted]")
@@ -36,6 +78,7 @@
             var data = {
                 kind:kind, name:name, message:message, source:source,
                 page:location.pathname.slice(0, 100), build:version && version.textContent || "",
+                referrer:referral(),
                 browser:[os && os[0], browser && browser[0]].join(" ").trim().slice(0, 120)
             };
             var url = "https://ioctl.top/error_collect?e=" + encodeURIComponent(JSON.stringify(data));

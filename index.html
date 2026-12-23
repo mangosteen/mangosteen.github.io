@@ -123,6 +123,7 @@
 <p>正常点击安装基础包，等待5分钟加载完成之后即可使用。如果无法完成加载，再手动下载 基础包ZIP 手动导入后使用。仍有问题走上方反馈问题。</p>
 <p>已安装旧版基础包的设备可点击“检查更新并修复”下载电台增量。</p>
 <button id="install">安装基础包</button> <output id="progress"></output>
+<button id="copyPage" type="button" hidden>复制网址，在系统浏览器中打开</button>
 <p id="baseNotice" role="status" hidden></p>
 <p><a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/base.zip">下载新版完整基础包 ZIP(无法自动安装使用)</a></p>
 <label>导入本地基础包 ZIP <input id="importBase" type="file" accept=".zip"></label></section>
@@ -167,6 +168,6 @@ window.addEventListener("DOMContentLoaded", function () {
         "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";
 });
 </script>
-<script type="module" src="./app.mjs"></script>
+<script type="module" src="./app.mjs?api=2"></script>
 </body>
 </html>

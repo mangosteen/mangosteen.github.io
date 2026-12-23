@@ -14,10 +14,11 @@ export function engineError(data) {
     error.name = name;
     error.engineStage = stage;
     error.failedFile = data.failedFile;
+    error.failedPosition = data.failedPosition;
     return error;
 }
 
-export function openEngine(files, rate, channels, libraries, signal, build) {
+export function openEngine(files, rate, channels, libraries, signal, build, recovery) {
     return new Promise((resolve, reject) => {
         let worker;
         function fail(e) { worker?.terminate(); reject(engineError(e)); }
@@ -37,7 +38,7 @@ export function openEngine(files, rate, channels, libraries, signal, build) {
                     if (data.type === "ready") resolve(worker);
                     else fail(data);
                 };
-                worker.postMessage({type:"start", files, rate, channels, libraries, build});
+                worker.postMessage({type:"start", files, rate, channels, libraries, build, recovery});
             } catch (error) { fail(error); }
         }
         start(false);

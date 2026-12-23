@@ -2,11 +2,11 @@ import { installFile, digest } from "./install.mjs";
 import {
     getFiles, state, libraryIds, lacksStorageSpace, packFailure, packDirectory,
     packFile, missingBytes, openPackDisk
-} from "./storage.mjs";
-import {fetchPatch, restoreRadio} from "./radio-update.mjs";
-import { openEngine } from "./engine-client.mjs";
+} from "./storage.mjs?api=2";
+import {fetchPatch, restoreRadio} from "./radio-update.mjs?api=2";
+import { openEngine } from "./engine-client.mjs?api=2";
 
-import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs";
+import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs?api=2";
 
 function requestManifest(url) {
     const label = url.startsWith("./") ? "站点基础包清单" : "镜像基础包清单";
@@ -19,13 +19,12 @@ async function install(archive, root, build) {
     let entries;
     if (archive) {
         context.stage = "open ZIP";
-        try { entries = await openBaseArchive(archive, manifest.files); }
-        catch {
+        entries = await openBaseArchive(archive, manifest.files, async () => {
             const legacy = await requestManifest("./packs/base/manifest.json");
-            entries = await openBaseArchive(archive, legacy.manifest.files);
             manifest = legacy.manifest;
             url = legacy.url;
-        }
+            return manifest.files;
+        });
     }
     if (manifest.format !== 1 || !libraryIds.every(id => ["subtitles.sqlite", "fp_index.bin"]
         .every(name => manifest.files.some(f => f.path === id + "/" + name))))

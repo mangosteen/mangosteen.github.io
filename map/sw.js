@@ -7,6 +7,7 @@
 // site); add an expiry pass if that ever matters.
 
 const CACHE = `map:${self.registration.scope}`; // PR previews live under the same origin; keep them apart
+const LOCATIONS = new URL("data/locations.json", self.registration.scope);
 const FRESH_FIRST = /\/(data\/[^/]+\.json)?$|\.html$/; // the page itself and the data it loads
 
 self.addEventListener("install", (e) => {
@@ -19,10 +20,39 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith("/sw.js")) return;
   const p = url.pathname;
+  if (p === LOCATIONS.pathname) {
+    e.respondWith(locationsResponse(e));
+    return;
+  }
   e.respondWith(
     FRESH_FIRST.test(p) ? networkFirst(e.request) : p.includes("/assets/") ? cacheFirst(e.request) : staleWhileRevalidate(e),
   );
 });
+
+// The large location list can render immediately from the last valid response.
+// A timed-out, truncated, or error response must never evict it.
+function locationsResponse(event) {
+  const key = LOCATIONS.href;
+  const cache = caches.open(CACHE).catch(() => null);
+  async function checked(response) {
+    if (!response || !response.ok) throw Error("Location data unavailable");
+    const rows = await response.clone().json();
+    if (!Array.isArray(rows) || !rows.length || !rows.every(row =>
+      row && typeof row.id === "string" && typeof row.name === "string" &&
+      typeof row.kind === "string" && Number.isFinite(row.x) && Number.isFinite(row.y)))
+      throw Error("Invalid locations");
+    return response;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  const refresh = fetch(event.request, {signal: controller.signal}).then(checked).then(async response => {
+    const store = await cache;
+    if (store) await store.put(key, response.clone()).catch(() => {});
+    return response;
+  }).finally(() => clearTimeout(timer));
+  event.waitUntil(refresh.catch(() => {}));
+  return cache.then(store => store && store.match(key)).then(checked).catch(() => refresh);
+}
 
 async function networkFirst(req) {
   const cache = await caches.open(CACHE).catch(() => null);
@@ -33,7 +63,7 @@ async function networkFirst(req) {
     return res;
   } catch (err) {
     // Any ?view=, ?id= or ?district= link opens the cached page.
-    const hit = (await cache.match(req, { ignoreSearch: true })) ?? (req.mode === "navigate" && (await cache.match("./")));
+    const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" && (await cache.match("./")));
     if (hit) return hit;
     throw err;
   }
@@ -57,5 +87,5 @@ function staleWhileRevalidate(e) {
     return res;
   });
   e.waitUntil(refresh.catch(() => {})); // offline: keep the cached copy
-  return caches.match(e.request, { cacheName: CACHE }).catch(() => null).then((hit) => hit ?? refresh);
+  return caches.match(e.request, { cacheName: CACHE }).catch(() => null).then((hit) => hit || refresh);
 }

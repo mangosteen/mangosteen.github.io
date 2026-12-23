@@ -1,5 +1,5 @@
 importScripts("engine.js");
-const workerBuild = "806d2fe825";
+const workerBuild = "a329712b73";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
@@ -38,11 +38,33 @@ async function loadEngine() {
     }
 }
 
-let stage, failedFile;
-function recoverReads(fs, files) {
+let stage, failedFile, failedPosition;
+async function recoverReads(fs, files, recovery) {
     const read = fs.stream_ops.read;
     const paths = new WeakMap(Object.entries(files).map(([path, file]) => [file, path]));
+    // Keep recovered bytes in the worker. Re-wrapping them in a Blob still uses FileReaderSync.
+    const file = recovery && files[recovery.file];
+    let bytes, start = 0;
+    if (file) {
+        let end = file.size;
+        if (file.size > 80 * 1024 * 1024) {
+            const block = 4 * 1024 * 1024;
+            start = Math.min(recovery.position || 0, file.size - block);
+            end = Math.min(file.size, start + block);
+        }
+        try {
+            const data = await file.slice(start, end).arrayBuffer();
+            if (data.byteLength === end - start) bytes = new Uint8Array(data);
+        } catch { /* The newly opened snapshot may still support synchronous reads. */ }
+    }
     fs.stream_ops.read = function (stream, buffer, offset, length, position) {
+        if (bytes && stream.node.contents === file && position >= start) {
+            const count = Math.min(length, file.size - position);
+            if (count > 0 && position + count <= start + bytes.length) {
+                buffer.set(bytes.subarray(position - start, position - start + count), offset);
+                return count;
+            }
+        }
         try {
             return read.call(this, stream, buffer, offset, length, position);
         } catch (error) {
@@ -53,17 +75,18 @@ function recoverReads(fs, files) {
                 return read.call(this, stream, buffer, offset, length, position);
             } catch (retryError) {
                 failedFile = paths.get(stream.node.contents);
+                failedPosition = position;
                 throw retryError;
             }
         }
     };
 }
-async function start({files, rate, channels, libraries}) {
+async function start({files, rate, channels, libraries, recovery}) {
     const wasmBinary = await loadEngine();
     stage = "创建引擎";
     engine = await createGameSub({wasmBinary});
     stage = "挂载资源";
-    recoverReads(engine.WORKERFS, files);
+    await recoverReads(engine.WORKERFS, files, recovery);
     for (const name of libraries) {
         engine.FS.mkdir("/" + name);
         const blobs = Object.entries(files).filter(([path]) => path.startsWith(name + "/"))
@@ -75,6 +98,7 @@ async function start({files, rate, channels, libraries}) {
 }
 self.onmessage = async ({data}) => {
     failedFile = undefined;
+    failedPosition = undefined;
     try {
         if (data.type === "start") {
             if (data.build && data.build !== workerBuild)
@@ -108,7 +132,7 @@ self.onmessage = async ({data}) => {
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
     } catch (error) {
-        postMessage({type:"error", build:workerBuild, stage, failedFile, name:error?.name || "Error",
+        postMessage({type:"error", build:workerBuild, stage, failedFile, failedPosition, name:error?.name || "Error",
             message:error?.message || String(error)});
     }
 };

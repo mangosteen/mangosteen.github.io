@@ -2,9 +2,9 @@ import { digest } from "./install.mjs";
 import {
     state, getFiles, lacksStorageSpace, packFailure, packDirectory, missingBytes,
     openPackDisk, removePackFile
-} from "./storage.mjs";
-import { zipEntries } from "./zip.mjs";
-import { openEngine } from "./engine-client.mjs";
+} from "./storage.mjs?api=2";
+import { zipEntries } from "./zip.mjs?api=2";
+import { openEngine } from "./engine-client.mjs?api=2";
 let busy = false, controller;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function yieldToAudio() {
@@ -44,10 +44,16 @@ function localArchive(size, chunkSize) {
 async function unpack(root, archive, manifest) {
     const entries = await zipEntries(archive);
     context.stage = "validate ZIP headers";
+    if (entries.has("radio/fp_index.bin") && !entries.has("dct.entries.bin"))
+        throw Error("这是基础包或电台修复包，请在这里选择完整的警用包 police.zip");
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
         const entry = entries.get(name);
-        if (!entry) throw Error("警用包缺少 " + name + "，请选择完整的 " + manifest.version + " ZIP");
+        if (!entry) {
+            if ([...entries.keys()].some(path => path.endsWith("/" + name)))
+                throw Error("警用包多了一层目录，请选择未重新打包的原始 police.zip");
+            throw Error("警用包缺少 " + name + "，请选择完整的 " + manifest.version + " ZIP");
+        }
         if (entry.size !== file.size)
             throw Error(name + " 大小不符，请重新下载 " + manifest.version + " ZIP");
         await entry.validate();
