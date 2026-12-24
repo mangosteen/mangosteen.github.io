@@ -72,7 +72,7 @@
       <li><strong>麦克风采音 <small>可能影响识别效果</small></strong>让电视或音响播放游戏原声，把手机或 iPad 放在能清楚听到原声的位置。选择“麦克风采音”，从较低的朗读音量开始。浏览器会尝试消除回声，但外放的中文仍可能盖住游戏原声。</li>
       <li><strong>手柄分线 <small>推荐</small></strong>先调低手柄音量，将 PS5 的“输出至耳机”设为“所有音频”。把双耳机分线器插入手柄的 3.5 mm 耳机孔，一路接耳机，另一路用支持线路录音的 3.5 mm 转 USB-C 对录线接入手机或 iPad，选择“手柄分线”。普通耳机转接线无法反向录音。</li>
     </ol>
-    <p>安装<a href="./voice/#basePacks">基础字幕包</a>，开始识别并允许使用麦克风。在 <a href="./voice/#scopeToggle">Debug</a> 确认波形跟随游戏原声，再点“开启朗读”。仅朗读已匹配的中文字幕。分线时请确认系统使用 USB 输入，中文由手机或 iPad 播放，不会传回手柄耳机。</p>
+    <p>安装<a href="./voice/#basePacks">基础字幕包</a>，开始识别并允许使用麦克风。在 <a href="./voice/#scopeToggle">Debug</a> 确认波形跟随游戏原声，再点“开启朗读”。匹配后，朗读会跟随中文字幕继续播放。分线时请确认系统使用 USB 输入，中文由手机或 iPad 播放，不会传回手柄耳机。</p>
   </details>
   <div class="voice-input">
     <label>采音方式
@@ -86,7 +86,13 @@
   <div class="voice-panel">
     <button id="readChinese" aria-pressed="false">开启朗读</button>
     <label>中文音色<select id="voiceName"><option value="">系统默认中文</option></select></label>
-    <label>语速 <output id="rateValue" for="voiceRate"></output>
+    <label>语速模式
+      <select id="voiceRateMode">
+        <option value="auto">自适应</option>
+        <option value="fixed">固定语速</option>
+      </select>
+    </label>
+    <label hidden>固定语速 <output id="rateValue" for="voiceRate"></output>
       <input id="voiceRate" type="range" min="0.7" max="2" step="0.1" value="1.1">
     </label>
     <label>音量 <output id="volumeValue" for="voiceVolume"></output>
@@ -157,7 +163,8 @@
 <section aria-labelledby="voice-help"><h2 id="voice-help">同声传译能朗读哪些内容？</h2>
 <p>手机或平板会将听到的 GTA6 游戏原声与本地字幕包匹配，按播放进度朗读已收录的中文译文。电台和 NPC 对白使用基础字幕包，警用电台需要另外导入警用包。未收录的对白无法实时翻译。</p>
 <h2>如何减少中文外放对识别的干扰？</h2>
-<p>麦克风采音时，设备会尝试消除回声。游戏原声较弱时会降低下一句的朗读音量。若长时间没有重新匹配，朗读会暂停，匹配后自动继续。仍然容易中断时，可改用手柄分线，让游戏原声直接进入设备。</p>
+<p>自适应语速会根据字数、标点和当前音色的朗读耗时调整，尽量在字幕剩余时间的 90% 内读完。短句保持正常语速，最高加速至 2 倍。对白太密时仍可能被下一句打断。想保持同一速度，可选“固定语速”。</p>
+<p>麦克风采音时，设备会尝试消除回声。游戏原声较弱时会降低下一句的朗读音量。暂时没有新匹配时，字幕和朗读会沿当前节目的时间线继续。若朗读影响识别，可改用手柄分线，让游戏原声直接进入设备。</p>
 <p>想安静地看字幕，可以<a href="./">返回普通字幕</a>。两个页面共用本机已安装的字幕包。</p>
 </section><section>
 <button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion"></code></small>

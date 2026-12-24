@@ -8,6 +8,7 @@ export function currentLines(cues, position, elapsed, offset, radius, holdFinalC
     const before = current ? i : after;
     return {
         current,
+        remaining: current ? Math.max(0, Math.min(current.b, cues[after]?.a ?? Infinity) - time) : 0,
         previous: cues.slice(Math.max(0, before - radius), before),
         next: cues.slice(after, after + radius)
     };

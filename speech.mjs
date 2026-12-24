@@ -5,11 +5,14 @@ export function setupSpeech(acoustic) {
     const preview = el("testVoice");
     const voice = el("voiceName");
     const rate = el("voiceRate");
+    const mode = el("voiceRateMode");
     const volume = el("voiceVolume");
     const status = text => el("voiceStatus").textContent = text;
     function unavailable(error) {
         if (error) window.reportAppError?.("speech", error);
-        for (const input of [toggle, preview, voice, rate, volume]) input.disabled = true;
+        for (const input of [toggle, preview, voice, mode, rate, volume]) {
+            if (input) input.disabled = true;
+        }
         status("此浏览器无法朗读，仍可查看字幕。请尝试系统浏览器。");
         return null;
     }
@@ -28,6 +31,14 @@ export function setupSpeech(acoustic) {
         };
         input.oninput();
         input.onchange = () => localStorage.setItem(input.id, input.value);
+    }
+    if (mode) {
+        mode.value = localStorage.getItem(mode.id) === "fixed" ? "fixed" : "auto";
+        rate.parentElement.hidden = mode.value !== "fixed";
+        mode.onchange = () => {
+            rate.parentElement.hidden = mode.value !== "fixed";
+            localStorage.setItem(mode.id, mode.value);
+        };
     }
     let voices = [];
     let enabled = false;
@@ -59,7 +70,7 @@ export function setupSpeech(acoustic) {
     let testing = false;
     let lastKey = "";
     let track = "";
-    let level = null, listenAfter = 0, awaitingMatch = false;
+    let level = null, listenAfter = 0;
     function sample(pcm) {
         // Don't measure our own output or the room echo immediately after it.
         if (speaking || performance.now() < listenAfter || !pcm.length) return;
@@ -70,12 +81,10 @@ export function setupSpeech(acoustic) {
     }
     function reset() {
         stop();
-        if (awaitingMatch) idle();
         level = null;
         lastKey = track = "";
     }
     function idle() {
-        awaitingMatch = false;
         listenAfter = performance.now() + 350;
         testing = false;
         preview.textContent = "试听";
@@ -95,22 +104,33 @@ export function setupSpeech(acoustic) {
         toggle.setAttribute("aria-pressed", String(value));
         idle();
     }
-    function speak(text, message, test = false, scale = 1) {
+    // Approximate punctuation pauses in character units. Learn only from completed speech.
+    const speeds = new Map();
+    function speak(text, message, test = false, scale = 1, remaining) {
         // Replace stale speech instead of queuing it behind fast dialogue.
         stop();
-        try { play(text, message, test, scale); }
+        try { play(text, message, test, scale, remaining); }
         catch (error) {
             speaking = null;
             setEnabled(false);
             unavailable(error);
         }
     }
-    function play(text, message, test, scale) {
+    function play(text, message, test, scale, remaining) {
         const utterance = new SpeechSynthesisUtterance(text);
         const selected = voices.find(item => item.voiceURI === voice.value);
         if (selected) utterance.voice = selected;
         utterance.lang = selected?.lang || "zh-CN";
-        utterance.rate = Number(rate.value);
+        const key = voice.value;
+        const units = text.replace(/\s/g, "").replace(/[，、,；;：:]+/g, "，")
+            .replace(/[。！？.!?…]+/g, "。。").length;
+        const speed = speeds.get(key) ?? 4.5;
+        const auto = mode?.value === "auto";
+        const target = remaining > 0 ? units / speed / (remaining * 0.9) : 1;
+        utterance.rate = auto ? Math.min(2, Math.max(1, target)) : Number(rate.value);
+        if (auto && remaining > 0) message += " 语速 " + utterance.rate.toFixed(2) + "×";
+        let started;
+        utterance.onstart = () => { started = performance.now(); };
         utterance.volume = Number(volume.value) / 100 * scale;
         speaking = utterance;
         testing = test;
@@ -118,6 +138,11 @@ export function setupSpeech(acoustic) {
         status(message);
         utterance.onend = () => {
             if (speaking !== utterance) return;
+            const seconds = (performance.now() - started) / 1000;
+            const measured = units / (seconds * utterance.rate);
+            if (units >= 4 && measured >= 2 && measured <= 9) {
+                speeds.set(key, speed * 0.7 + measured * 0.3);
+            }
             speaking = null;
             idle();
         };
@@ -130,7 +155,7 @@ export function setupSpeech(acoustic) {
         try { synth.speak(utterance); }
         catch { utterance.onerror(); }
     }
-    function update(result, cue) {
+    function update(result, cue, remaining) {
         const next = result?.track ? JSON.stringify([result.library, result.track]) : "";
         if (track !== next) {
             if (track) stop();
@@ -140,14 +165,6 @@ export function setupSpeech(acoustic) {
         if (!enabled || testing || document.hidden || !next) return;
         // playbackAfterMatch keeps the last confirmed timestamp through missed matches.
         const age = acoustic() ? performance.now() - result.stamp : 0;
-        if (age > 8000) {
-            if (awaitingMatch) return;
-            stop();
-            awaitingMatch = true;
-            status("暂未重新匹配，已暂停朗读。重新匹配后自动继续。");
-            return;
-        }
-        if (awaitingMatch) idle();
         if (!cue?.zh?.trim()) return;
         const key = track + "/" + cue.a;
         if (key === lastKey) return;
@@ -156,7 +173,7 @@ export function setupSpeech(acoustic) {
         const scale = !acoustic() ? 1 : age > 2000 ? 0.5
             : level === null ? 0.75 : Math.min(1, 0.6 + level * 10);
         speak(cue.zh.trim(), scale < 1 ? "正在朗读，已自动调低音量。" : "正在朗读中文字幕…",
-            false, scale);
+            false, scale, remaining);
     }
     toggle.onclick = () => {
         stop();

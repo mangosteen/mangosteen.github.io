@@ -6,7 +6,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "576f6de3ea";
+const appVersion = "1c89746c88";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -211,7 +211,7 @@ function paint() {
     const lang = el("language").value;
     const caption = cue => (lang === "src" ? cue?.src : cue?.zh) || "";
     if (labEntry) labEntry.hidden = Boolean(lines.current || lines.previous.length || lines.next.length);
-    speech?.update(result, lines.current);
+    speech?.update(result, lines.current, lines.remaining);
     el("previous").textContent = lines.previous.map(caption).join("\n");
     el("subtitle").textContent = caption(lines.current);
     el("source").textContent = lang === "both" ? lines.current?.src || "" : "";
