@@ -24,7 +24,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
     let stage = "context";
     function enter(next) {
         stage = next;
-        onStage(stage);
+        onStage(stage, ctx.state);
     }
     const ctx = new AudioContext();
     let stream, worker, node, watchdog;
@@ -56,6 +56,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         enter("engine");
         const {files, recovery} = await readFiles(signal);
         if (signal.aborted) return;
+        enter("worker");
         worker = await openEngine(files, ctx.sampleRate, channels, libraries, signal, build, recovery);
         worker.postMessage({type:"configure", settings});
         if (signal.aborted) { close(); return; }
@@ -95,6 +96,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         node.port.onmessage = ({data}) => {
             if (signal.aborted) return;
             lastSample = performance.now();
+            if (stage === "samples") enter("first-frame");
             onSamples(data.pcm, channels, ctx.sampleRate, data.time);
             onBacklog(pending.length >= 2);
             const droppedBlocks = pending.push(data);
@@ -113,7 +115,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             stableAt ??= performance.now() + 10000;
             if (stableAt && performance.now() >= stableAt) {
                 stableAt = 0;
-                onStage("stable");
+                onStage("stable", ctx.state);
             }
             if (data.result && diagnosis.recording) {
                 const {library, track, state, stage, position, matchMs, log} = data.result;

@@ -6,7 +6,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "8b4e976d65";
+const appVersion = "576f6de3ea";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -304,6 +304,38 @@ const diagnosis = setupDiagnosis({
         libraries:[...libraries], baseVersion:heldVersion, active,
         settings:{gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity}})
 });
+function traceVoiceStartup(signal) {
+    const id = crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
+    const start = performance.now();
+    const elapsed = () => Math.round(performance.now() - start);
+    const stages = [acoustic() ? "mic" : "wired"];
+    let done = false, lastState;
+    function report(name, error) {
+        if (done) return;
+        const reason = error?.name || "";
+        window.reportAppError?.("voice-startup", {
+            name, message:[id, elapsed() + "ms", reason, ...stages].join(" ")
+        });
+    }
+    const timer = setTimeout(() => report("timeout"), 10000);
+    function finish(name, error) {
+        if (done) return;
+        clearTimeout(timer);
+        report(name, error);
+        done = true;
+    }
+    signal.addEventListener("abort", () => finish("stopped"), {once:true});
+    report("start");
+    return {
+        stage(name, state) {
+            if (done) return;
+            stages.push(name + "=" + elapsed() + (state === lastState ? "" : ":" + state));
+            lastState = state;
+        },
+        finish
+    };
+}
+
 const session = new ForegroundSession({
     readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
     async start(signal) {
@@ -319,12 +351,15 @@ const session = new ForegroundSession({
         if (!libraries.length) throw Error("请至少启用一个识别库");
         diagnosis.event("capture-start", {libraries:[...libraries], baseVersion:heldVersion,
             gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
+        const trace = voiceLab ? traceVoiceStartup(signal) : null;
         await capture(readFiles, libraries, signal, value => {
             if (signal.aborted) return;
+            if (value) trace?.finish("first-result");
             render(value);
             status(result?.track ? result.library + " · 音轨 " + result.track + (value?.track ? "" : " · 字幕续播") : "正在识别…");
         }, error => {
             if (signal.aborted) return;
+            trace?.finish("failed", error);
             session.update(false, false);
             showError(error);
         }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
@@ -333,12 +368,16 @@ const session = new ForegroundSession({
             if (acoustic()) speech?.sample(pcm);
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
-        }, diagnosis, stage => {
+        }, diagnosis, (stage, state) => {
+            trace?.stage(stage, state);
             if (stage === "stable") retryCount = 0;
             diagnosis.event("capture-stage", {stage});
         }, appVersion, actual => {
             showInput(actual);
             if (voiceLab) diagnosis.event("voice-input", {mode:voiceInput.value, echoCancellation});
+        }).catch(error => {
+            trace?.finish("failed", error);
+            throw error;
         });
     }
 });

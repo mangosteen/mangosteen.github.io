@@ -1,7 +1,7 @@
 // Install before the application modules, including on browsers that cannot parse them.
 (function () {
     if (location.origin !== "https://mangosteen.github.io") return;
-    var seen = Object.create(null), count = 0;
+    var seen = Object.create(null), count = 0, voiceCount = 0;
 
     // Store only public routes or a known site label, never a URL or search query.
     var sections = ["/", "/voice/", "/map/", "/cheats/", "/guides/", "/rankings/", "/save-editor/"];
@@ -55,7 +55,8 @@
 
     function report(kind, error, event) {
         try {
-            if (count >= 20 || navigator.onLine === false) return;
+            var voice = kind === "voice-startup";
+            if ((voice ? voiceCount : count) >= 20 || navigator.onLine === false) return;
             var name = clean(error && error.name).slice(0, 60);
             var message = clean(error && error.message || error);
             if (!name) name = (message.match(/\b\w+Error\b/) || [""])[0];
@@ -73,7 +74,8 @@
             var key = JSON.stringify([kind, name, message, source]);
             if (seen[key]) return;
             seen[key] = true;
-            count++;
+            if (voice) voiceCount++;
+            else count++;
             var version = document.getElementById("appVersion");
             var build = version && version.textContent;
             var entry = document.getElementById("mapEntry");
