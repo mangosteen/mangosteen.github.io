@@ -4,7 +4,7 @@
     var seen = Object.create(null), count = 0;
 
     // Store only public routes or a known site label, never a URL or search query.
-    var sections = ["/", "/map/", "/cheats/", "/guides/", "/rankings/", "/save-editor/"];
+    var sections = ["/", "/voice/", "/map/", "/cheats/", "/guides/", "/rankings/", "/save-editor/"];
     var guides = [
         "chapter-1", "chapter-2", "chapter-3", "chapter-4", "bag-stacking", "alien-rescue",
         "hell-trial", "radar-drug", "final-flush", "farm-strawberry", "mushroom-course",
@@ -125,4 +125,20 @@ if (location.origin === "https://mangosteen.github.io" && navigator.onLine) {
     baiduTag.async = true;
     baiduTag.src = "https://hm.baidu.com/hm.js?c1a8960bbc0a7ae69ad1737f920d9e54";
     document.head.append(baiduTag);
+
+    if (document.getElementById("voiceInput")) {
+        // Fixed action labels only. Never include audio, subtitle text or voice names.
+        function trackVoice(action) {
+            gtag("event", action);
+            window._hmt.push(["_trackEvent", "voice", action]);
+        }
+        document.getElementById("voiceInput").addEventListener("change", function () {
+            trackVoice(this.value === "wired" ? "voice_input_wired" : "voice_input_mic");
+        });
+        document.addEventListener("click", function (event) {
+            if (event.target.id === "readChinese")
+                trackVoice(event.target.getAttribute("aria-pressed") === "true" ? "voice_enable" : "voice_disable");
+            if (event.target.id === "testVoice") trackVoice("voice_preview_click");
+        });
+    }
 }

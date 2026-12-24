@@ -1,5 +1,5 @@
 importScripts("engine.js");
-const workerBuild = "048418f18f";
+const workerBuild = "8b4e976d65";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 

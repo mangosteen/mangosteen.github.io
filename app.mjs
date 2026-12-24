@@ -6,7 +6,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "048418f18f";
+const appVersion = "8b4e976d65";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -14,7 +14,7 @@ let libraries = libraryIds, policeWorker, audioBusy = false;
 let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
-const voiceLab = new URLSearchParams(location.search).get("lab") === "voice";
+const voiceLab = document.body.classList.contains("voice-lab");
 const voiceInput = el("voiceInput");
 const acoustic = () => voiceLab && voiceInput.value === "mic";
 let echoCancellation = null;
@@ -43,14 +43,9 @@ if (voiceLab) {
             showInput();
         }
     };
-    document.title = "同声传译实验室 · GTA6助手";
-    document.body.classList.add("voice-lab");
-    el("voiceLab").hidden = false;
     if (matchMedia("(max-width: 58rem), (max-height: 36rem)").matches) {
         document.querySelector(".lab-guide").open = false;
     }
-    el("radioIntro").querySelector("h1").textContent = "准备中文字幕";
-    el("radioIntro").querySelector("p").textContent = "安装一次，普通字幕和同声传译都能使用。";
 }
 const captionView = el("captionView");
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -215,7 +210,7 @@ function paint() {
         now < result?.holdUntil);
     const lang = el("language").value;
     const caption = cue => (lang === "src" ? cue?.src : cue?.zh) || "";
-    labEntry.hidden = Boolean(lines.current || lines.previous.length || lines.next.length);
+    if (labEntry) labEntry.hidden = Boolean(lines.current || lines.previous.length || lines.next.length);
     speech?.update(result, lines.current);
     el("previous").textContent = lines.previous.map(caption).join("\n");
     el("subtitle").textContent = caption(lines.current);

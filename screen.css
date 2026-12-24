@@ -44,7 +44,7 @@ main { padding: 0 clamp(.75rem, 2.5vw, 2.5rem) 2rem; }
 .display.with-backdrop:has(.radio-intro:not([hidden]))::before {
     opacity: 1;
 }
-.display.with-backdrop:has(.radio-intro:not([hidden])) :is(.display-status, .radio-intro h1, .radio-intro p) {
+.display.with-backdrop:has(.radio-intro:not([hidden])) :is(.display-status, .radio-intro h1, .radio-intro h2, .radio-intro p) {
     color: #332a3b;
     text-shadow: none;
 }
@@ -157,7 +157,6 @@ body.captions-only > :not(#captionView) { display: none !important; }
 .lab-link small { color: inherit; font-weight: 400; }
 .lab-entry:hover b, .lab-link:hover { filter: brightness(1.14); }
 .lab-entry small { color: white; background: #211424de; padding: .2rem .6rem; border-radius: .35rem; }
-.voice-lab :is(.lab-entry, .lab-link) { display: none; }
 .lab-title, .voice-panel { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .lab-title { justify-content: space-between; padding: 1rem 0; }
 .lab-title h1 { font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; }
@@ -197,7 +196,7 @@ body.captions-only > :not(#captionView) { display: none !important; }
 .voice-panel label:not(:first-of-type) { flex: 1 1 8rem; max-width: 12rem; }
 #testVoice, #readChinese[aria-pressed=true] { color: #ffd5de; background: #382437; border: 1px solid #a86b88; }
 .voice-lab .display { height: clamp(20rem, 40vh, 32rem); padding: clamp(1rem, 2vw, 2rem); }
-.voice-lab .radio-intro h1 { font-size: 2rem; }
+.voice-lab .radio-intro h2 { margin: 0; font-size: 2rem; color: #fff7ed; }
 .voice-lab .radio-intro p { margin: .5rem 0 1rem; }
 .voice-lab.watching .recognition-controls { opacity: 1; }
 @media (max-width: 58rem), (max-height: 36rem) {

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#18121e">
+<base href="../">
+<title>GTA6 同声传译实验室 - 电台与 NPC 对白中文朗读 | GTA6助手</title>
+<meta name="description" content="让手机或 iPad 识别 GTA6 游戏原声，匹配电台、NPC 对白和警用电台字幕，实时朗读中文译文。支持麦克风采音和 PS5 手柄分线，可调中文音色、语速与音量。">
+<meta property="og:site_name" content="GTA6助手">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://mangosteen.github.io/voice/">
+<meta property="og:title" content="GTA6 同声传译实验室 - 电台与 NPC 对白中文朗读 | GTA6助手">
+<meta property="og:description" content="让手机或 iPad 识别 GTA6 游戏原声，匹配电台、NPC 对白和警用电台字幕，实时朗读中文译文。支持麦克风采音和 PS5 手柄分线，可调中文音色、语速与音量。">
+<meta property="og:image" content="https://mangosteen.github.io/palm-dawn.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="GTA6 同声传译实验室 - 电台与 NPC 对白中文朗读 | GTA6助手">
+<meta name="twitter:description" content="让手机或 iPad 识别 GTA6 游戏原声，匹配电台、NPC 对白和警用电台字幕，实时朗读中文译文。支持麦克风采音和 PS5 手柄分线，可调中文音色、语速与音量。">
+<meta name="twitter:image" content="https://mangosteen.github.io/palm-dawn.webp">
+<link rel="canonical" href="https://mangosteen.github.io/voice/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "GTA6 同声传译实验室 - 电台与 NPC 对白中文朗读 | GTA6助手",
+  "url": "https://mangosteen.github.io/voice/",
+  "inLanguage": "zh-CN",
+  "description": "让手机或 iPad 识别 GTA6 游戏原声，匹配电台、NPC 对白和警用电台字幕，实时朗读中文译文。支持麦克风采音和 PS5 手柄分线，可调中文音色、语速与音量。",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "GTA6助手",
+    "url": "https://mangosteen.github.io/"
+  },
+  "mainEntity": {
+    "@type": "WebApplication",
+    "name": "GTA6 同声传译实验室",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web",
+    "url": "https://mangosteen.github.io/voice/",
+    "featureList": [
+      "匹配已收录的游戏原声并朗读中文字幕",
+      "麦克风采音或手柄分线输入",
+      "调整中文音色、语速和音量"
+    ]
+  }
+}
+</script>
+<script defer src="./analytics.js"></script>
+<link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css">
+</head>
+<body class="voice-lab">
+<header class="site-header">
+  <a class="site-brand" href="./" aria-label="GTA6助手首页"><span class="brand-sun" aria-hidden="true"></span><span class="brand-name">GTA6<span>助手</span></span></a>
+  <nav class="site-tabs" aria-label="网站功能">
+    <a href="./">游戏电台字幕</a>
+    <a href="./voice/" aria-current="page">同声传译</a>
+    <a href="./map/">收集地图</a>
+    <a href="./progress/zh/tracker/">收集进度</a>
+    <a href="./cheats/">作弊码</a>
+    <a href="./guides/">必备攻略</a><a href="./save-editor/">游戏修改</a><a href="./rankings/">排行榜</a>
+  </nav>
+</header>
+<main>
+<div id="voiceLab">
+  <div class="lab-title">
+    <h1>GTA6 同声传译 <small>实验室</small></h1>
+    <a href="./">← 返回普通字幕</a>
+  </div>
+  <details class="lab-guide" open>
+    <summary>操作指南 <small>麦克风采音 · 手柄分线（推荐）</small></summary>
+    <ol>
+      <li><strong>麦克风采音 <small>可能影响识别效果</small></strong>让电视或音响播放游戏原声，把手机或 iPad 放在能清楚听到原声的位置。选择“麦克风采音”，从较低的朗读音量开始。浏览器会尝试消除回声，但外放的中文仍可能盖住游戏原声。</li>
+      <li><strong>手柄分线 <small>推荐</small></strong>先调低手柄音量，将 PS5 的“输出至耳机”设为“所有音频”。把双耳机分线器插入手柄的 3.5 mm 耳机孔，一路接耳机，另一路用支持线路录音的 3.5 mm 转 USB-C 对录线接入手机或 iPad，选择“手柄分线”。普通耳机转接线无法反向录音。</li>
+    </ol>
+    <p>安装<a href="./voice/#basePacks">基础字幕包</a>，开始识别并允许使用麦克风。在 <a href="./voice/#scopeToggle">Debug</a> 确认波形跟随游戏原声，再点“开启朗读”。仅朗读已匹配的中文字幕。分线时请确认系统使用 USB 输入，中文由手机或 iPad 播放，不会传回手柄耳机。</p>
+  </details>
+  <div class="voice-input">
+    <label>采音方式
+      <select id="voiceInput" aria-describedby="echoStatus">
+        <option value="mic">麦克风采音</option>
+        <option value="wired">手柄分线（推荐）</option>
+      </select>
+    </label>
+    <small id="echoStatus" role="status"></small>
+  </div>
+  <div class="voice-panel">
+    <button id="readChinese" aria-pressed="false">开启朗读</button>
+    <label>中文音色<select id="voiceName"><option value="">系统默认中文</option></select></label>
+    <label>语速 <output id="rateValue" for="voiceRate"></output>
+      <input id="voiceRate" type="range" min="0.7" max="2" step="0.1" value="1.1">
+    </label>
+    <label>音量 <output id="volumeValue" for="voiceVolume"></output>
+      <input id="voiceVolume" type="range" min="0" max="100" step="5" value="85">
+    </label>
+    <button id="testVoice">试听</button>
+  </div>
+  <small id="voiceStatus" role="status"></small>
+</div>
+<section class="display" aria-label="实时字幕"><div class="display-status"><small id="status" role="status">检查基础包…</small><small id="offline">检查离线资源…</small></div>
+<div class="radio-intro" id="radioIntro">
+  <h2>准备中文字幕</h2>
+  <p>安装一次，普通字幕和同声传译共用字幕包。</p>
+  <a class="intro-action" href="./voice/#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
+</div>
+<div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
+<nav class="recognition-controls"><button id="toggle" disabled>开始识别</button>
+<button id="enterFullscreen" aria-haspopup="dialog" aria-describedby="fullscreenHint">全屏字幕</button>
+<small id="fullscreenHint">轻点画面或按 Esc 退出全屏</small>
+<button id="keepAwake" aria-pressed="false">保持屏幕常亮</button>
+<div class="feedback-links" role="group" aria-labelledby="feedback-label">
+    <span id="feedback-label">问题反馈：</span>
+    <a href="https://b23.tv/qKYfXfq" target="_blank" rel="noopener noreferrer">B站留言</a>
+    <a href="https://github.com/mangosteen/mangosteen.github.io/issues/new" target="_blank" rel="noopener noreferrer">Issue提交</a>
+</div>
+<label>字幕语言 <select id="language"><option value="both">中英双语</option><option value="zh">中文</option><option value="src">原文</option></select></label></nav>
+<details id="settings"><summary>字幕与识别设置</summary><div class="controls">
+<fieldset class="caption-colors"><legend>字幕颜色</legend>
+<label>电台 <input id="color" type="color" value="#ffffff"></label>
+<label>音乐 <input id="musicColor" type="color" value="#5ee7ff"></label>
+<label>NPC 对白 <input id="npcColor" type="color" value="#ffda70"></label>
+<label>警用电台 <input id="policeColor" type="color" value="#ff5252"></label>
+</fieldset>
+<label>字号 <input id="font" type="range" min="18" max="128" value="34"></label>
+<label for="captionCount">字幕句数 <input id="captionCount" type="range" min="1" max="7" step="2" value="3"> <output id="captionCountLabel" for="captionCount">3句</output></label>
+<label>描边 <input id="outline" type="checkbox" checked></label>
+<label><input id="showBackdrop" type="checkbox" checked>显示棕榈树背景图</label>
+<label>背景透明度 <input id="opacity" type="range" min="30" max="100" value="100"></label>
+<label>显示识别状态 <input id="showStatus" type="checkbox" checked></label>
+<label>左右边距 <input id="margin" type="range" min="0" max="20" value="4"></label>
+<label>垂直位置 <select id="vertical"><option value="center">居中</option><option value="start">顶部</option><option value="end">底部</option></select></label>
+<label>同步偏移（秒） <input id="offset" type="number" min="-8" max="8" step=".1" value="0"></label>
+<label>灵敏度 <select id="sensitivity"><option value="0">标准</option><option value="1">平衡</option><option value="2" selected>高敏</option></select></label>
+<label>增益 <input id="gain" type="number" min=".1" max="12" step=".1" value="2.5"></label>
+<label>补偿后静音阈值（dBFS） <input id="silence" type="number" min="-100" max="-10" value="-25"></label>
+<label>麦克风策略 <select id="mic"><option value="0">自动</option><option value="3">单声道</option></select></label>
+<fieldset><legend>识别库</legend><label><input type="checkbox" id="radio" checked>电台</label>
+<label><input type="checkbox" id="music" checked>音乐</label><label><input type="checkbox" id="npc" checked>NPC</label></fieldset>
+<label><input type="checkbox" id="debug">显示识别诊断</label></div></details><pre id="diagnostics" hidden></pre>
+<section id="basePacks"><h2>基础字幕包</h2><p>包含电台、音乐和 NPC 对白。安装完成后将启用麦克风识别。</p>
+<p>正常点击安装基础包，等待5分钟加载完成之后即可使用。如果无法完成加载，再手动下载 基础包ZIP 手动导入后使用。仍有问题走上方反馈问题。</p>
+<p>已安装旧版基础包的设备可点击“检查更新并修复”下载电台增量。</p>
+<button id="install">安装基础包</button> <output id="progress"></output>
+<button id="copyPage" type="button" hidden>复制网址，在系统浏览器中打开</button>
+<p id="baseNotice" role="status" hidden></p>
+<p><a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/base.zip">下载新版完整基础包 ZIP(无法自动安装使用)</a></p>
+<label>导入本地基础包 ZIP <input id="importBase" type="file" accept=".zip"></label></section>
+<section><h2>警用电台</h2><p>如需识别警用电台，请先下载警用包 ZIP，再导入本地 ZIP。</p>
+<a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/police.zip">下载警用包 ZIP</a>
+<div class="actions">
+<button id="pausePolice" hidden>暂停</button>
+<label>导入本地 ZIP <input id="importPolice" type="file" accept=".zip" disabled></label>
+<button id="removePolice" hidden>卸载警用包</button></div>
+<p>夸克网盘下载 <a href="https://pan.quark.cn/s/756d1c0d1679" target="_blank" rel="noopener noreferrer" style="overflow-wrap:anywhere">https://pan.quark.cn/s/756d1c0d1679</a></p>
+<label id="usePoliceLabel" hidden><input type="checkbox" id="usePolice">识别警用电台</label>
+<output id="policeStatus"></output>
+</section>
+<section aria-labelledby="voice-help"><h2 id="voice-help">同声传译能朗读哪些内容？</h2>
+<p>手机或平板会将听到的 GTA6 游戏原声与本地字幕包匹配，按播放进度朗读已收录的中文译文。电台和 NPC 对白使用基础字幕包，警用电台需要另外导入警用包。未收录的对白无法实时翻译。</p>
+<h2>如何减少中文外放对识别的干扰？</h2>
+<p>麦克风采音时，设备会尝试消除回声。游戏原声较弱时会降低下一句的朗读音量。若长时间没有重新匹配，朗读会暂停，匹配后自动继续。仍然容易中断时，可改用手柄分线，让游戏原声直接进入设备。</p>
+<p>想安静地看字幕，可以<a href="./">返回普通字幕</a>。两个页面共用本机已安装的字幕包。</p>
+</section><section>
+<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion"></code></small>
+<div id="scopePanel" hidden><h2>麦克风输入波形</h2>
+<p>在线时，本站会将错误摘要（含安装失败步骤和可用存储配额区间）、代码位置、页面路径、版本和浏览器信息发送到 ioctl.top，用于排查故障。服务端会记录 IP 地址，错误摘要会交由第三方 AI 服务分析。</p>
+<canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
+<output id="scopeLabel" aria-live="off"></output>
+<p>记录输入电平和匹配日志，最长 2 分钟。仅保存在本机，不含录音。开始新记录会替换上一次。</p>
+<button id="recordDiagnosis" disabled>开始记录诊断</button>
+<button id="exportDiagnosis" disabled>下载诊断 JSON</button>
+<output id="recordStatus" aria-live="polite"></output></div>
+</section></main>
+<div id="captionView" role="dialog" aria-modal="true" aria-label="全屏字幕" hidden>
+    <button id="exitFullscreen" aria-label="退出全屏字幕"></button>
+</div>
+<script>
+var startupTimer = setTimeout(function () {
+    if (!document.getElementById("appVersion").textContent)
+        document.getElementById("status").textContent = "应用加载较慢，请检查网络或重新加载页面";
+}, 15000);
+window.addEventListener("DOMContentLoaded", function () {
+    clearTimeout(startupTimer);
+    if (document.getElementById("appVersion").textContent) return;
+    document.getElementById("status").textContent =
+        "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";
+});
+</script>
+<script type="module" src="./app.mjs?api=3"></script>
+</body>
+</html>
