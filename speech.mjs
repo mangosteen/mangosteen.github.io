@@ -1,5 +1,5 @@
 // Only the laboratory page creates a speech controller. Keep playback opt-in per visit.
-export function setupSpeech() {
+export function setupSpeech(acoustic) {
     const el = id => document.getElementById(id);
     const toggle = el("readChinese");
     const preview = el("testVoice");
@@ -59,7 +59,24 @@ export function setupSpeech() {
     let testing = false;
     let lastKey = "";
     let track = "";
+    let level = null, listenAfter = 0, awaitingMatch = false;
+    function sample(pcm) {
+        // Don't measure our own output or the room echo immediately after it.
+        if (speaking || performance.now() < listenAfter || !pcm.length) return;
+        let power = 0;
+        for (const value of pcm) power += value * value;
+        const rms = Math.sqrt(power / pcm.length);
+        level = level === null ? rms : 0.9 * level + 0.1 * rms;
+    }
+    function reset() {
+        stop();
+        if (awaitingMatch) idle();
+        level = null;
+        lastKey = track = "";
+    }
     function idle() {
+        awaitingMatch = false;
+        listenAfter = performance.now() + 350;
         testing = false;
         preview.textContent = "试听";
         status(enabled ? "朗读已开启，等待下一句中文字幕。" :
@@ -78,23 +95,23 @@ export function setupSpeech() {
         toggle.setAttribute("aria-pressed", String(value));
         idle();
     }
-    function speak(text, message, test = false) {
+    function speak(text, message, test = false, scale = 1) {
         // Replace stale speech instead of queuing it behind fast dialogue.
         stop();
-        try { play(text, message, test); }
+        try { play(text, message, test, scale); }
         catch (error) {
             speaking = null;
             setEnabled(false);
             unavailable(error);
         }
     }
-    function play(text, message, test) {
+    function play(text, message, test, scale) {
         const utterance = new SpeechSynthesisUtterance(text);
         const selected = voices.find(item => item.voiceURI === voice.value);
         if (selected) utterance.voice = selected;
         utterance.lang = selected?.lang || "zh-CN";
         utterance.rate = Number(rate.value);
-        utterance.volume = Number(volume.value) / 100;
+        utterance.volume = Number(volume.value) / 100 * scale;
         speaking = utterance;
         testing = test;
         if (test) preview.textContent = "停止试听";
@@ -120,11 +137,26 @@ export function setupSpeech() {
             track = next;
             lastKey = "";
         }
-        if (!enabled || testing || document.hidden || !cue?.zh?.trim()) return;
+        if (!enabled || testing || document.hidden || !next) return;
+        // playbackAfterMatch keeps the last confirmed timestamp through missed matches.
+        const age = acoustic() ? performance.now() - result.stamp : 0;
+        if (age > 8000) {
+            if (awaitingMatch) return;
+            stop();
+            awaitingMatch = true;
+            status("暂未重新匹配，已暂停朗读。重新匹配后自动继续。");
+            return;
+        }
+        if (awaitingMatch) idle();
+        if (!cue?.zh?.trim()) return;
         const key = track + "/" + cue.a;
         if (key === lastKey) return;
         lastKey = key;
-        speak(cue.zh.trim(), "正在朗读中文字幕…");
+        // Change gain only between cues. The user's volume remains the upper bound.
+        const scale = !acoustic() ? 1 : age > 2000 ? 0.5
+            : level === null ? 0.75 : Math.min(1, 0.6 + level * 10);
+        speak(cue.zh.trim(), scale < 1 ? "正在朗读，已自动调低音量。" : "正在朗读中文字幕…",
+            false, scale);
     }
     toggle.onclick = () => {
         stop();
@@ -142,5 +174,5 @@ export function setupSpeech() {
     document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
     window.addEventListener("pagehide", stop);
     setEnabled(false);
-    return {update};
+    return {update, sample, reset};
 }

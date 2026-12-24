@@ -85,14 +85,22 @@
     <a href="./">← 返回普通字幕</a>
   </div>
   <details class="lab-guide" open>
-    <summary>操作指南 <small>手柄分线 · USB-C 输入 · 朗读</small></summary>
+    <summary>操作指南 <small>麦克风采音 · 手柄分线（推荐）</small></summary>
     <ol>
-      <li><strong>分出游戏声音</strong>把双耳机分线器插进 PS5 手柄的 3.5 mm 耳机孔，一路接耳机。将 PS5 的“输出至耳机”设为所有音频。</li>
-      <li><strong>连接手机或 iPad</strong>另一路用支持线路录音的 3.5 mm → USB-C 对录线接入。普通耳机转接线无法反向录音。先调低手柄音量。</li>
-      <li><strong>确认输入，开启朗读</strong>安装<a href="#basePacks">基础字幕包</a>，开始识别并允许麦克风。在底部 <a href="#scopeToggle">Debug</a> 确认波形跟随游戏声音，再开启朗读。</li>
+      <li><strong>麦克风采音 <small>可能影响识别效果</small></strong>让电视或音响播放游戏原声，把手机或 iPad 放在能清楚听到原声的位置。选择“麦克风采音”，从较低的朗读音量开始。浏览器会尝试消除回声，但外放的中文仍可能盖住游戏原声。</li>
+      <li><strong>手柄分线 <small>推荐</small></strong>先调低手柄音量，将 PS5 的“输出至耳机”设为“所有音频”。把双耳机分线器插入手柄的 3.5 mm 耳机孔，一路接耳机，另一路用支持线路录音的 3.5 mm 转 USB-C 对录线接入手机或 iPad，选择“手柄分线”。普通耳机转接线无法反向录音。</li>
     </ol>
-    <p>仅朗读字幕包中已匹配的中文。声音由手机或 iPad 播放，分线器不会把中文送回手柄耳机。若浏览器仍用内置麦克风，外放可能干扰识别。</p>
+    <p>安装<a href="#basePacks">基础字幕包</a>，开始识别并允许使用麦克风。在 <a href="#scopeToggle">Debug</a> 确认波形跟随游戏原声，再点“开启朗读”。仅朗读已匹配的中文字幕。分线时请确认系统使用 USB 输入，中文由手机或 iPad 播放，不会传回手柄耳机。</p>
   </details>
+  <div class="voice-input">
+    <label>采音方式
+      <select id="voiceInput" aria-describedby="echoStatus">
+        <option value="mic">麦克风采音</option>
+        <option value="wired">手柄分线（推荐）</option>
+      </select>
+    </label>
+    <small id="echoStatus" role="status"></small>
+  </div>
   <div class="voice-panel">
     <button id="readChinese" aria-pressed="false">开启朗读</button>
     <label>中文音色<select id="voiceName"><option value="">系统默认中文</option></select></label>

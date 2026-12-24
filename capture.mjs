@@ -20,7 +20,7 @@ async function resumeAudio(ctx, signal) {
 }
 
 export async function capture(readFiles, libraries, signal, onResult, onError, period, onBacklog,
-    settings, onSamples, diagnosis, onStage = () => {}, build) {
+    settings, onSamples, diagnosis, onStage = () => {}, build, onInput) {
     let stage = "context";
     function enter(next) {
         stage = next;
@@ -41,14 +41,17 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         ctx.resume().catch(() => {});
         enter("permission");
         stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: {ideal:settings.mic === 3 ? 1 : 2},
-            echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+            echoCancellation: settings.echoCancellation ? {ideal:true} : false,
+            noiseSuppression: false, autoGainControl: false}});
         if (signal.aborted) { close(); return; }
+        const input = stream.getAudioTracks()[0].getSettings();
+        onInput?.(input.echoCancellation ?? null);
         enter("audio");
         await resumeAudio(ctx, signal);
         if (signal.aborted) return;
         enter("worklet");
         await ctx.audioWorklet.addModule("./capture-worklet.js");
-        const channels = Math.max(1, Math.min(2, stream.getAudioTracks()[0].getSettings().channelCount || 1));
+        const channels = Math.max(1, Math.min(2, input.channelCount || 1));
         if (signal.aborted) return;
         enter("engine");
         const {files, recovery} = await readFiles(signal);

@@ -6,7 +6,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "9b6aeb5941";
+const appVersion = "048418f18f";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -15,9 +15,34 @@ let files, active = false, result, shellReady = false;
 let wakeTimer, scrollTimer;
 const display = document.querySelector(".display");
 const voiceLab = new URLSearchParams(location.search).get("lab") === "voice";
-const speech = voiceLab ? setupSpeech() : null;
+const voiceInput = el("voiceInput");
+const acoustic = () => voiceLab && voiceInput.value === "mic";
+let echoCancellation = null;
+function showInput(actual) {
+    if (!voiceLab) return;
+    echoCancellation = actual ?? null;
+    const echo = actual === undefined ? "启动后检查回声消除"
+        : actual === null ? "浏览器未报告回声消除状态"
+        : actual ? "回声消除已开启" : "回声消除未开启";
+    el("echoStatus").textContent = acoustic()
+        ? echo + " · 外放可能影响识别效果，原声较弱时自动降低朗读音量。"
+        : "请在系统中确认 USB 线路输入。分线模式不自动降低朗读音量。";
+}
+const speech = voiceLab ? setupSpeech(acoustic) : null;
 const labEntry = document.querySelector(".lab-entry");
 if (voiceLab) {
+    if (localStorage.getItem("voiceInput") === "wired") voiceInput.value = "wired";
+    showInput();
+    voiceInput.onchange = async () => {
+        localStorage.setItem("voiceInput", voiceInput.value);
+        if (active) {
+            await session.update(false, false);
+            await sync();
+        } else {
+            speech?.reset();
+            showInput();
+        }
+    };
     document.title = "同声传译实验室 · GTA6助手";
     document.body.classList.add("voice-lab");
     el("voiceLab").hidden = false;
@@ -280,13 +305,18 @@ function showError(error) {
 const scope = microphoneScope(el("scopeToggle"), el("scopePanel"), el("scopeCanvas"), el("scopeLabel"));
 const diagnosis = setupDiagnosis({
     toggle:el("recordDiagnosis"), download:el("exportDiagnosis"), label:el("recordStatus"),
-    context:() => ({appVersion, libraries:[...libraries], baseVersion:heldVersion, active,
+    context:() => ({appVersion, ...(voiceLab && {voiceInput:voiceInput.value, echoCancellation}),
+        libraries:[...libraries], baseVersion:heldVersion, active,
         settings:{gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity}})
 });
 const session = new ForegroundSession({
     readEnabled: enabled, writeEnabled: on => localStorage.setItem("recognition", on ? "on" : "off"),
     async start(signal) {
         waitingForInput = false;
+        if (voiceLab) signal.addEventListener("abort", () => {
+            speech?.reset();
+            showInput();
+        }, {once:true});
         signal.addEventListener("abort", () => { diagnosis.event("capture-stop"); scope.reset(); active = false; wake(); styleCaptions(); audioBusy = false; policeWorker?.postMessage({busy:false}); render(null); }, {once:true});
         status("正在连接麦克风…");
         el("toggle").textContent = "停止识别";
@@ -304,13 +334,17 @@ const session = new ForegroundSession({
             showError(error);
         }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
-        }, prefs, (pcm, channels) => {
+        }, {...prefs, echoCancellation:acoustic()}, (pcm, channels) => {
+            if (acoustic()) speech?.sample(pcm);
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
         }, diagnosis, stage => {
             if (stage === "stable") retryCount = 0;
             diagnosis.event("capture-stage", {stage});
-        }, appVersion);
+        }, appVersion, actual => {
+            showInput(actual);
+            if (voiceLab) diagnosis.event("voice-input", {mode:voiceInput.value, echoCancellation});
+        });
     }
 });
 async function sync() {

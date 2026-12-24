@@ -177,13 +177,17 @@ body.captions-only > :not(#captionView) { display: none !important; }
 }
 .lab-guide summary { font-weight: 700; cursor: pointer; color: #ffd1ac; }
 .lab-guide summary small { margin-left: .5rem; font-size: .82rem; font-weight: 400; }
-.lab-guide ol { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.6rem; padding: 0; }
+.lab-guide ol { display: grid; grid-template-columns: repeat(2,1fr); gap: 1.6rem; padding: 0; }
 .lab-guide li { list-style: decimal-leading-zero inside; color: #ded3e1; font-size: .92rem; }
 .lab-guide li::marker { color: #ff99ba; font-weight: bold; }
 .lab-guide strong { color: white; font-size: 1rem; }
 .lab-guide strong::after { content: ""; display: block; height: .4rem; }
 .lab-guide p { border-top: 1px solid #554051; padding-top: .75rem; margin: 0; font-size: .86rem; color: #d8c3cc; }
-.voice-panel { padding: 1rem 0 .5rem; }
+.lab-guide strong small { color: #ffc297; margin-left: .4rem; }
+.voice-input { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; margin-top: 1rem; }
+.voice-input label { font-size: .9rem; }
+.voice-input select { margin-left: .5rem; padding: .4rem; }
+.voice-panel { padding: .8rem 0 .5rem; }
 .voice-panel label { display: block; font-size: .9rem; min-width: 0; }
 .voice-panel input, .voice-panel select { display: block; margin: .3rem 0 0; }
 .voice-panel output { float: right; color: #ffc297; }
