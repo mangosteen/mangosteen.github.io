@@ -1,5 +1,5 @@
 importScripts("engine.js");
-const workerBuild = "0b966ba7b1";
+const workerBuild = "9b6aeb5941";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
@@ -46,16 +46,21 @@ async function recoverReads(fs, files, recovery) {
     const file = recovery && files[recovery.file];
     let bytes, start = 0;
     if (file) {
-        let end = file.size;
-        if (file.size > 80 * 1024 * 1024) {
-            const block = 4 * 1024 * 1024;
-            start = Math.min(recovery.position || 0, file.size - block);
-            end = Math.min(file.size, start + block);
+        const block = 4 * 1024 * 1024;
+        // A whole-file read can fail on memory-constrained devices even after reopening.
+        async function load(offset, end) {
+            try {
+                const data = await file.slice(offset, end).arrayBuffer();
+                if (data.byteLength !== end - offset) return;
+                start = offset;
+                bytes = new Uint8Array(data);
+            } catch { /* Try a smaller region or the fresh synchronous reader. */ }
         }
-        try {
-            const data = await file.slice(start, end).arrayBuffer();
-            if (data.byteLength === end - start) bytes = new Uint8Array(data);
-        } catch { /* The newly opened snapshot may still support synchronous reads. */ }
+        if (file.size <= 80 * 1024 * 1024) await load(0, file.size);
+        if (!bytes && file.size > block) {
+            const offset = Math.min(recovery.position || 0, file.size - block);
+            await load(offset, offset + block);
+        }
     }
     fs.stream_ops.read = function (stream, buffer, offset, length, position) {
         if (bytes && stream.node.contents === file && position >= start) {
@@ -68,7 +73,7 @@ async function recoverReads(fs, files, recovery) {
         try {
             return read.call(this, stream, buffer, offset, length, position);
         } catch (error) {
-            if (error.name !== "NotReadableError") throw error;
+            if (!["NotReadableError", "NotFoundError"].includes(error.name)) throw error;
             // A transient reader failure need not discard the current programme.
             fs.reader = new FileReaderSync();
             try {

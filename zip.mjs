@@ -1,14 +1,54 @@
+import { Inflate } from "./pako-inflate.mjs";
+
 // The release uses ordinary single-disk ZIP entries (all offsets below 4 GiB).
 async function view(blob, start, length) {
     return new DataView(await blob.slice(start, start + length).arrayBuffer());
 }
-export function rawDecoder() {
-    try { return new DecompressionStream("deflate-raw"); }
-    catch {
-        const error = Error("浏览器不支持 ZIP 解压，请升级系统或更换浏览器后导入");
-        error.stopDownload = true;
-        throw error;
-    }
+function decompress(stream, length) {
+    let decoder;
+    try { decoder = new DecompressionStream("deflate-raw"); }
+    catch { /* Older WebKit lacks raw Deflate streams. */ }
+    if (decoder) return stream.pipeThrough(decoder);
+
+    const reader = stream.getReader();
+    const inflate = new Inflate({raw:true});
+    let pending = new Uint8Array();
+    let remaining = length;
+    return new ReadableStream({
+        start(controller) {
+            inflate.onData = bytes => {
+                remaining -= bytes.length;
+                if (remaining < 0) throw Error("ZIP 展开长度超出目录声明");
+                controller.enqueue(bytes);
+            };
+        },
+        async pull(controller) {
+            try {
+                // The inflater can consume several inputs before emitting its first chunk.
+                const before = remaining;
+                while (remaining === before) {
+                    if (!pending.length) {
+                        const {done, value} = await reader.read();
+                        if (done) {
+                            if (!inflate.ended || remaining) throw Error("ZIP 压缩数据不完整");
+                            controller.close();
+                            return;
+                        }
+                        pending = value;
+                    }
+                    // Limit synchronous expansion per pull, including highly compressed entries.
+                    const input = pending.subarray(0, 4096);
+                    pending = pending.subarray(input.length);
+                    if (!inflate.push(input) || inflate.strm.avail_in)
+                        throw Error("ZIP 压缩数据无效");
+                }
+            } catch (error) {
+                await reader.cancel().catch(() => {});
+                throw error;
+            }
+        },
+        cancel:reason => reader.cancel(reason)
+    });
 }
 
 export async function zipEntries(blob) {
@@ -66,7 +106,7 @@ export async function zipEntries(blob) {
         entries.set(name, {size:length, validate, async stream() {
             await validate();
             const stream = blob.slice(begin, begin + packed).stream();
-            return method === 0 ? stream : stream.pipeThrough(rawDecoder());
+            return method === 0 ? stream : decompress(stream, length);
         }});
         i = next;
     }

@@ -75,9 +75,15 @@
             seen[key] = true;
             count++;
             var version = document.getElementById("appVersion");
+            var build = version && version.textContent;
+            var entry = document.getElementById("mapEntry");
+            if (!build && entry) {
+                var match = entry.src.match(/[?&]v=([a-f0-9]{10})(?:&|$)/);
+                if (match) build = match[1];
+            }
             var data = {
                 kind:kind, name:name, message:message, source:source,
-                page:location.pathname.slice(0, 100), build:version && version.textContent || "",
+                page:location.pathname.slice(0, 100), build:build || "",
                 referrer:referral(),
                 browser:[os && os[0], browser && browser[0]].join(" ").trim().slice(0, 120)
             };

@@ -1,4 +1,4 @@
-import {rawDecoder, zipEntries} from "./zip.mjs?api=2";
+import {zipEntries} from "./zip.mjs?api=2";
 import {digest} from "./install.mjs";
 
 export async function requestBase(url, label, format) {
@@ -116,15 +116,6 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
             }
             throw interrupted("续传重试已用尽", true);
         }
-        // Check the first local header before downloading a large Deflate archive.
-        const prefix = new Uint8Array(10);
-        function checkCompression(bytes) {
-            prefix.set(bytes.subarray(0, prefix.length - offset), offset);
-            if (offset + bytes.length < prefix.length) return;
-            const header = new DataView(prefix.buffer);
-            if (header.getUint32(0,true) === 0x04034b50 && header.getUint16(8,true) === 8)
-                rawDecoder();
-        }
         async function read() {
             for (;;) {
                 const chunk = await reader.read().catch(() => null);
@@ -132,13 +123,6 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
                     if (!encoded && total > 0 && offset + chunk.value.length > total) {
                         await reader.cancel().catch(() => {});
                         throw interrupted("响应长度超出预期");
-                    }
-                    if (offset < prefix.length) {
-                        try { checkCompression(chunk.value); }
-                        catch (error) {
-                            await reader.cancel().catch(() => {});
-                            throw error;
-                        }
                     }
                     return chunk;
                 }

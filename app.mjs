@@ -6,7 +6,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "0b966ba7b1";
+const appVersion = "9b6aeb5941";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -235,16 +235,24 @@ function showError(error) {
     waitingForInput = Boolean(error.missingMicrophone || error.inputDisconnected);
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
-    const readFailure = ["NotReadableError", "NotFoundError"].includes(error.name);
+    const readFailure = !waitingForInput && ["NotReadableError", "NotFoundError"].includes(error.name);
     const nativeFailure = error.name === "NativeEngineError";
     if ((readFailure || nativeFailure) && error.engineStage) {
         reopenFiles = true;
         failedRead = error.failedFile
             ? {file:error.failedFile, position:error.failedPosition} : undefined;
     }
-    const recoverable = readFailure || nativeFailure || error.name === "AbortError";
+    const recoverable = waitingForInput || readFailure || nativeFailure || error.name === "AbortError";
     const reason = error.missingMicrophone
         ? "未找到麦克风，请检查输入设备" : error.message;
+    if (waitingForInput && (error.missingMicrophone || retryCount > 0) &&
+        typeof navigator.mediaDevices?.addEventListener === "function" &&
+        "ondevicechange" in navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        manualResume = true;
+        el("toggle").textContent = "停止识别";
+        status(reason + "。连接麦克风后将自动重试，也可停止后重新开始。");
+        return;
+    }
     if (error.audioPaused) {
         manualResume = true;
         el("toggle").textContent = "点按恢复";
@@ -260,6 +268,7 @@ function showError(error) {
         return;
     }
     manualResume = recoverable;
+    waitingForInput = false;
     el("toggle").textContent = "点按恢复";
     if (recoverable) {
         status(nativeFailure ? reason : reopenFiles ?
@@ -312,15 +321,15 @@ async function sync() {
         return session.update(false, false);
     }
     if (manualResume) {
-        el("toggle").textContent = "点按恢复";
+        el("toggle").textContent = waitingForInput ? "停止识别" : "点按恢复";
         return;
     }
     try { await session.update(Boolean(files), true); }
     catch (error) { showError(error); }
 }
 el("toggle").onclick = async () => {
-    waitingForInput = false;
-    if (active || retryTimer !== undefined) {
+    if (active || waitingForInput || retryTimer !== undefined) {
+        waitingForInput = manualResume = false;
         cancelRetry();
         retryCount = 0;
         await session.enable(false);
@@ -339,6 +348,7 @@ navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
     if (!waitingForInput || !enabled() || !devices.some(d => d.kind === "audioinput")) return;
     waitingForInput = false;
     manualResume = false;
+    retryCount = 0;
     await sync();
 });
 document.addEventListener("visibilitychange", sync);

@@ -7,7 +7,19 @@ export function setupSpeech() {
     const rate = el("voiceRate");
     const volume = el("voiceVolume");
     const status = text => el("voiceStatus").textContent = text;
-    const synth = window.speechSynthesis;
+    function unavailable(error) {
+        if (error) window.reportAppError?.("speech", error);
+        for (const input of [toggle, preview, voice, rate, volume]) input.disabled = true;
+        status("此浏览器无法朗读，仍可查看字幕。请尝试系统浏览器。");
+        return null;
+    }
+    let synth;
+    try {
+        synth = window.speechSynthesis;
+        if (typeof window.SpeechSynthesisUtterance !== "function" ||
+            ["getVoices", "speak", "cancel"].some(key => typeof synth?.[key] !== "function"))
+            return unavailable();
+    } catch (error) { return unavailable(error); }
     for (const input of [rate, volume]) {
         input.value = localStorage.getItem(input.id) ?? input.value;
         input.oninput = () => {
@@ -17,14 +29,13 @@ export function setupSpeech() {
         input.oninput();
         input.onchange = () => localStorage.setItem(input.id, input.value);
     }
-    if (!synth || !window.SpeechSynthesisUtterance) {
-        for (const input of [toggle, preview, voice, rate, volume]) input.disabled = true;
-        status("此浏览器不支持语音合成，仍可查看字幕。请尝试系统浏览器。");
-        return null;
-    }
-
     let voices = [];
+    let enabled = false;
     function refreshVoices() {
+        try { populateVoices(); }
+        catch (error) { setEnabled(false); unavailable(error); }
+    }
+    function populateVoices() {
         voices = synth.getVoices().filter(item => /^(zh|cmn|yue)([-_]|$)/i.test(item.lang));
         voice.length = 1;
         for (const item of voices) {
@@ -34,11 +45,16 @@ export function setupSpeech() {
         const saved = localStorage.getItem(voice.id);
         if (voices.some(item => item.voiceURI === saved)) voice.value = saved;
     }
-    refreshVoices();
-    synth.addEventListener("voiceschanged", refreshVoices);
+    try {
+        populateVoices();
+        if (typeof synth.addEventListener === "function")
+            synth.addEventListener("voiceschanged", refreshVoices);
+        else if ("onvoiceschanged" in synth && !synth.onvoiceschanged)
+            synth.onvoiceschanged = refreshVoices;
+        else voice.addEventListener("focus", refreshVoices);
+    } catch (error) { return unavailable(error); }
     voice.onchange = () => localStorage.setItem(voice.id, voice.value);
 
-    let enabled = false;
     let speaking = null;
     let testing = false;
     let lastKey = "";
@@ -52,7 +68,8 @@ export function setupSpeech() {
     function stop() {
         if (!speaking) return;
         speaking = null;
-        synth.cancel();
+        try { synth.cancel(); }
+        catch (error) { window.reportAppError?.("speech", error); }
         idle();
     }
     function setEnabled(value) {
@@ -64,6 +81,14 @@ export function setupSpeech() {
     function speak(text, message, test = false) {
         // Replace stale speech instead of queuing it behind fast dialogue.
         stop();
+        try { play(text, message, test); }
+        catch (error) {
+            speaking = null;
+            setEnabled(false);
+            unavailable(error);
+        }
+    }
+    function play(text, message, test) {
         const utterance = new SpeechSynthesisUtterance(text);
         const selected = voices.find(item => item.voiceURI === voice.value);
         if (selected) utterance.voice = selected;

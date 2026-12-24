@@ -127,7 +127,19 @@ export async function openPackDisk(root, file, context) {
             context.stage = "IndexedDB read";
             const part = await state([name, at]);
             if (!part || (part.size ?? part.byteLength) !== buffer.length) return 0;
-            buffer.set(new Uint8Array(part instanceof Blob ? await part.arrayBuffer() : part));
+            let bytes = part;
+            if (part instanceof Blob) {
+                context.stage = "IndexedDB blob read";
+                try { bytes = await part.arrayBuffer(); }
+                catch (error) {
+                    // An evicted Blob can still have a valid IDB record and size.
+                    // Returning zero makes the installer replace only this verified block.
+                    if (!["NotFoundError", "NotReadableError"].includes(error.name)) throw error;
+                    if (allowBinary) context.binaryBlocks = true;
+                    return 0;
+                }
+            }
+            buffer.set(new Uint8Array(bytes));
             return buffer.length;
         },
         async write(buffer, {at}) {

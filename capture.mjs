@@ -31,7 +31,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
     function close() {
         clearInterval(watchdog);
         node?.disconnect();
-        stream?.getTracks().forEach(t => t.stop());
+        stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
         worker?.terminate();
         if (ctx.state !== "closed") ctx.close().catch(() => {});
     }
@@ -131,6 +131,8 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         };
     } catch (error) {
         close();
+        if (error.name === "AbortError" && !error.audioPaused && !signal.aborted)
+            throw new DOMException("识别启动中止（" + stage + "）", "AbortError");
         if (stage === "permission" && error.name === "NotFoundError")
             error.missingMicrophone = true;
         if (error instanceof TypeError && !error.engineStage)

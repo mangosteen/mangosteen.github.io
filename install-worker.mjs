@@ -135,8 +135,17 @@ async function install(archive, root, build) {
         }
     }
     context.stage = "verify engine";
-    const worker = await openEngine(await getFiles(manifest), 11025, 1, libraryIds, undefined, build);
-    worker.terminate();
+    // Reopen snapshots once, using the same recovery window as live recognition.
+    async function verify(recovery) {
+        const files = await getFiles(manifest);
+        const worker = await openEngine(files, 11025, 1, libraryIds, undefined, build, recovery);
+        worker.terminate();
+    }
+    try { await verify(); }
+    catch (error) {
+        if (!error.failedFile) throw error;
+        await verify({file:error.failedFile, position:error.failedPosition});
+    }
     context.stage = "save state";
     if (previous && previous.version !== manifest.version) {
         const retired = await state("previousBase");
