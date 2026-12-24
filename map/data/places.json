@@ -12297,5 +12297,25 @@
     "service": "",
     "confidence": "community",
     "source_urls": []
+  },
+  {
+    "id": "manure-spreader-1",
+    "kind": "vehicle",
+    "x": 475.68,
+    "y": 407.57,
+    "name": "粪车找车点 1 · 南侧农田",
+    "description": "沿水渠西侧的田间路向南找白顶红色拖拉机和拖斗。按游戏截图估算，车辆位置可能有偏差。",
+    "confidence": "community",
+    "source_urls": []
+  },
+  {
+    "id": "manure-spreader-2",
+    "kind": "vehicle",
+    "x": 480.32,
+    "y": 398.13,
+    "name": "粪车找车点 2 · 北侧农场",
+    "description": "从东西向公路拐进北侧农场，在建筑旁找车。按游戏截图估算，车辆位置可能有偏差。",
+    "confidence": "community",
+    "source_urls": []
   }
 ]
