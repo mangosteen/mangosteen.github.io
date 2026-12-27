@@ -60,9 +60,15 @@
             var name = clean(error && error.name).slice(0, 60);
             var message = clean(error && error.message || error);
             if (!name) name = (message.match(/\b\w+Error\b/) || [""])[0];
+            if (kind === "rejection") {
+                var stack = String(error && error.stack || "");
+                var origin = /(?:safari-web|chrome|moz)-extension:\/\//i.test(stack) ? "extension" :
+                    stack.indexOf(location.origin + "/") >= 0 ? "site-frame" : "unknown";
+                message = ("origin=" + origin + " " + message).slice(0, 200);
+            }
             var ua = navigator.userAgent;
             var os = ua.match(/(?:Android|Windows NT|Mac OS X|CPU OS|iPhone OS) [\d._]+/);
-            var browser = ua.match(/(?:Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
+            var browser = ua.match(/(?:Quark|UCBrowser|EdgA|EdgiOS|Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
                 ua.match(/(?:Chrome|Version)\/[\d.]+/);
             var frames = String(error && error.stack || "")
                 .match(/[\w.-]+\.(?:m?js|html):\d+(?::\d+)?/g) || [];
@@ -77,7 +83,7 @@
             if (voice) voiceCount++;
             else count++;
             var version = document.getElementById("appVersion");
-            var build = version && version.textContent;
+            var build = version && (version.textContent || version.dataset.build);
             var entry = document.getElementById("mapEntry");
             if (!build && entry) {
                 var match = entry.src.match(/[?&]v=([a-f0-9]{10})(?:&|$)/);

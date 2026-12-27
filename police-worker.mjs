@@ -4,7 +4,7 @@ import {
     openPackDisk, removePackFile
 } from "./storage.mjs?api=2";
 import { zipEntries } from "./zip.mjs?api=2";
-import { openEngine } from "./engine-client.mjs?api=2";
+import { verifyPack } from "./engine-client.mjs?api=3";
 let busy = false, controller;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function yieldToAudio() {
@@ -146,8 +146,7 @@ self.onmessage = async ({data}) => {
             await unpack(root, zip, manifest);
             context.stage = "verify engine";
             const files = await getFiles(manifest);
-            const worker = await openEngine(files, 11025, 1, ["police"], controller.signal, data.build);
-            worker.terminate();
+            await verifyPack(files, ["police"], controller.signal, data.build);
             await yieldToAudio();
             context.stage = "save state";
             await state("police", manifest);

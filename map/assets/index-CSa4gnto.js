@@ -956,9 +956,13 @@ function searchText(text) {
 // Bound the first request including body transfer. Retry once with a fresh cache key.
 async function YI(path) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const started = performance.now();
+    const translation = path === HI;
+    const timer = setTimeout(() => controller.abort(), translation ? 8000 : 20000);
     const locations = path === "data/locations.json";
     function validate(value) {
+        if (translation && (!value || typeof value !== "object" || Array.isArray(value)))
+            throw Error("译文格式错误");
         if (locations && (!Array.isArray(value) || !value.length || !value.every(row =>
             row && typeof row.id === "string" && typeof row.name === "string" &&
             typeof row.kind === "string" && Number.isFinite(row.x) && Number.isFinite(row.y))))
@@ -982,6 +986,33 @@ async function YI(path) {
     } catch (firstError) {
         clearTimeout(timer);
         const url = new URL(path, document.baseURI);
+        const label = translation ? "译文" : path.split("/").pop();
+        const detail = () => "地图 " + label + " first=" + firstError.name
+            + " ms=" + Math.round(performance.now() - started)
+            + " controlled=" + !!navigator.serviceWorker?.controller;
+        if (translation || locations) {
+            // A stalled cache lookup must not prevent the fallback.
+            let cacheTimer;
+            async function cachedValue() {
+                const cache = await caches.open("map:" + new URL("./", document.baseURI).href);
+                const cached = await cache.match(url.href);
+                if (cached?.ok) return validate(await cached.json());
+            }
+            try {
+                const value = await Promise.race([cachedValue(), new Promise(resolve => {
+                    cacheTimer = setTimeout(resolve, 1500);
+                })]);
+                if (value) {
+                    window.reportAppError?.("map-recovery", Error(detail() + " cached"));
+                    return value;
+                }
+            } catch { /* Unavailable or invalid cache. */ }
+            finally { clearTimeout(cacheTimer); }
+            if (translation) {
+                window.reportAppError?.("map-recovery", Error(detail() + " original-labels"));
+                return Object.create(null);
+            }
+        }
         url.searchParams.set("retry", "1");
         await new Promise(resolve => setTimeout(resolve, 1000));
         try {
@@ -1002,8 +1033,7 @@ async function YI(path) {
             if (locations) saveLocations(value);
             return value;
         } catch (retryError) {
-            const label = path === HI ? "译文" : path.split("/").pop();
-            throw Error("地图 " + label + "，" + firstError + "，重试时" + retryError.message);
+            throw Error(detail() + "，" + firstError + "，重试时" + retryError.message);
         }
     } finally { clearTimeout(timer); }
 }

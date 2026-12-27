@@ -4,7 +4,7 @@ import {
     packFile, missingBytes, openPackDisk
 } from "./storage.mjs?api=2";
 import {fetchPatch, restoreRadio} from "./radio-update.mjs?api=2";
-import { openEngine } from "./engine-client.mjs?api=2";
+import { verifyPack } from "./engine-client.mjs?api=3";
 
 import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs?api=2";
 
@@ -138,8 +138,7 @@ async function install(archive, root, build) {
     // Reopen snapshots once, using the same recovery window as live recognition.
     async function verify(recovery) {
         const files = await getFiles(manifest);
-        const worker = await openEngine(files, 11025, 1, libraryIds, undefined, build, recovery);
-        worker.terminate();
+        await verifyPack(files, libraryIds, undefined, build, recovery);
     }
     try { await verify(); }
     catch (error) {

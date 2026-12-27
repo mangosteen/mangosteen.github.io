@@ -1,3 +1,4 @@
+import { verifyFromPage } from "./engine-client.mjs?api=3";
 import { setupSpeech } from "./speech.mjs";
 import { setupDiagnosis } from "./diagnosis.mjs?api=2";
 import { microphoneScope } from "./waveform.mjs";
@@ -6,7 +7,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=2";
 const el = id => document.getElementById(id);
-const appVersion = "1c89746c88";
+const appVersion = "4d91243bc1";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -248,9 +249,16 @@ function cancelRetry() {
     clearTimeout(retryTimer);
     retryTimer = undefined;
 }
-function showError(error) {
-    if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", error);
-    diagnosis.event("error", {name:error.name, message:error.message});
+function showError(error, startupId) {
+    const id = startupId || error.startupId;
+    const detail = (id ? " start=" + id : "") + (error.readDetail || "")
+        + (error.timing || "") + (error.audioDetail || "");
+    if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", {
+        name:error.name, stack:error.stack,
+        message:(error.message || "识别异常") + detail
+            + " retry=" + retryCount + " hidden=" + document.hidden
+    });
+    diagnosis.event("error", {name:error.name, message:error.message, detail});
     active = false;
     waitingForInput = Boolean(error.missingMicrophone || error.inputDisconnected);
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
@@ -262,7 +270,9 @@ function showError(error) {
         failedRead = error.failedFile
             ? {file:error.failedFile, position:error.failedPosition} : undefined;
     }
-    const recoverable = waitingForInput || readFailure || nativeFailure || error.name === "AbortError";
+    const engineTimeout = error.engineStage && error.name === "TimeoutError";
+    const recoverable = engineTimeout || waitingForInput || readFailure || nativeFailure
+        || error.name === "AbortError";
     const reason = error.missingMicrophone
         ? "未找到麦克风，请检查输入设备" : error.message;
     if (waitingForInput && (error.missingMicrophone || retryCount > 0) &&
@@ -279,7 +289,7 @@ function showError(error) {
         status("浏览器暂停了麦克风，请点按恢复以重新启用音频");
         return;
     }
-    if (enabled() && recoverable && retryCount < (nativeFailure ? 1 : 3)) {
+    if (enabled() && recoverable && retryCount < (nativeFailure || engineTimeout ? 1 : 3)) {
         status(reason + "，正在等待自动重连…");
         el("toggle").textContent = "停止识别";
         cancelRetry();
@@ -309,12 +319,14 @@ function traceVoiceStartup(signal) {
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
     const stages = [acoustic() ? "mic" : "wired"];
-    let done = false, lastState;
+    let done = false, lastState, phase, phaseAt;
     function report(name, error) {
         if (done) return;
-        const reason = error?.name || "";
+        const reason = error?.name || (name === "stopped" ?
+            (document.hidden ? "hidden" : enabled() ? "session" : "user") : "");
+        const detail = phase ? phase + ":" + (elapsed() - phaseAt) + "ms" : "";
         window.reportAppError?.("voice-startup", {
-            name, message:[id, elapsed() + "ms", reason, ...stages].join(" ")
+            name, message:[id, elapsed() + "ms", reason, detail, ...stages].join(" ")
         });
     }
     const timer = setTimeout(() => report("timeout"), 10000);
@@ -327,8 +339,15 @@ function traceVoiceStartup(signal) {
     signal.addEventListener("abort", () => finish("stopped"), {once:true});
     report("start");
     return {
+        id,
         stage(name, state) {
             if (done) return;
+            if (name.startsWith("worker:")) {
+                phase = name.slice(7);
+                phaseAt = elapsed();
+                return;
+            }
+            phase = null;
             stages.push(name + "=" + elapsed() + (state === lastState ? "" : ":" + state));
             lastState = state;
         },
@@ -361,7 +380,7 @@ const session = new ForegroundSession({
             if (signal.aborted) return;
             trace?.finish("failed", error);
             session.update(false, false);
-            showError(error);
+            showError(error, trace?.id);
         }, libraries.includes("police") ? 0.25 : prefs.sensitivity === 2 ? 0.42 : 0.5, busy => {
             if (audioBusy !== busy) { audioBusy = busy; policeWorker?.postMessage({busy}); }
         }, {...prefs, echoCancellation:acoustic()}, (pcm, channels) => {
@@ -370,13 +389,19 @@ const session = new ForegroundSession({
             diagnosis.samples(pcm, channels);
         }, diagnosis, (stage, state) => {
             trace?.stage(stage, state);
-            if (stage === "stable") retryCount = 0;
+            if (stage === "stable") {
+                if (retryCount) window.reportAppError?.("recognition-recovery", {
+                    name:"stable", message:"处理采样已稳定 retry=" + retryCount
+                });
+                retryCount = 0;
+            }
             diagnosis.event("capture-stage", {stage});
         }, appVersion, actual => {
             showInput(actual);
             if (voiceLab) diagnosis.event("voice-input", {mode:voiceInput.value, echoCancellation});
         }).catch(error => {
             trace?.finish("failed", error);
+            if (trace && error instanceof Error && Object.isExtensible(error)) error.startupId = trace.id;
             throw error;
         });
     }
@@ -525,18 +550,28 @@ function installBase(file) {
     el("importBase").disabled = true;
     el("install").disabled = true;
     navigator.storage?.persist?.().catch(() => {});
-    const worker = new Worker("./install-worker.mjs?api=2", {type:"module"});
+    let worker;
+    function failed(event, stage) {
+        finish();
+        window.reportAppError?.("base-worker", {
+            name:event.name || event.type || "Error",
+            message:stage + " source=" + (file ? "import" : "download")
+                + " controlled=" + !!navigator.serviceWorker?.controller
+                + " line=" + (event.lineno || 0) + " col=" + (event.colno || 0)
+        });
+        status("基础包组件加载失败，请检查网络或切换浏览器后重试");
+    }
+    try { worker = new Worker("./install-worker.mjs?api=2", {type:"module"}); }
+    catch (error) { return failed(error, "construct"); }
     function finish() {
-        worker.terminate();
+        worker?.terminate();
         el("install").disabled = el("importBase").disabled = false;
         el("progress").textContent = "";
     }
-    worker.onerror = error => {
-        window.reportAppError?.("base-worker", error, error);
-        finish();
-        status("基础包组件加载失败，请联网并关闭所有字幕页面后重新打开");
-    };
+    worker.onerror = event => failed(event, "load");
+    worker.onmessageerror = event => failed(event, "decode");
     worker.onmessage = async ({data}) => {
+        if (data.verify) return verifyFromPage(data.verify);
         if (data.done) {
             localStorage.removeItem("baseDownload");
             finish(); await session.update(false, false);
@@ -558,7 +593,8 @@ function installBase(file) {
         } else if (data.status) el("progress").textContent = data.status;
         else el("progress").textContent = Math.floor(data.progress * 100) + "%";
     };
-    worker.postMessage({file, build:appVersion});
+    try { worker.postMessage({file, build:appVersion}); }
+    catch (error) { failed(error, "send"); }
 }
 el("install").onclick = () => installBase();
 el("importBase").onchange = e => {
@@ -579,6 +615,7 @@ function registerShell(canRetry) {
         window.reportAppError?.("service-worker", Error("更新注册失败，继续使用已安装版本"));
         return existing;
     }).then(reg => {
+        if (!canRetry) window.reportAppError?.("service-worker-recovery", "重新注册成功");
         stage = "等待就绪";
         const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
         notice();
@@ -601,7 +638,10 @@ function registerShell(canRetry) {
         }).catch(error => {
             const failure = Error(stage + "失败：" + (error?.message || "请求被拒绝"));
             failure.name = error?.name || "Error";
-            window.reportAppError?.("service-worker", failure);
+            window.reportAppError?.("service-worker", {
+                name:failure.name, message:failure.message + " retry=" + !canRetry
+                    + " controlled=" + !!service.controller
+            });
             if (canRetry && stage === "注册" && failure.name !== "SecurityError") {
                 if (navigator.onLine) setTimeout(() => registerShell(false), 3000);
                 else window.addEventListener("online", () => registerShell(false), {once:true});
@@ -627,10 +667,9 @@ async function readPoliceSlice(file, start, end) {
 function managePolice(command) {
     if (policeWorker) return;
     el("removePolice").hidden = true;
-    const worker = new Worker("./police-worker.mjs?api=2", {type:"module"});
-    policeWorker = worker;
+    let worker;
     const finish = () => {
-        worker.terminate(); policeWorker = null;
+        worker?.terminate(); policeWorker = null;
         if (command.file) el("importPolice").value = "";
         el("removePolice").hidden = false; el("pausePolice").hidden = true;
         el("importPolice").disabled = false;
@@ -638,12 +677,21 @@ function managePolice(command) {
     el("importPolice").disabled = true;
     el("pausePolice").hidden = Boolean(command.remove);
     el("policeStatus").textContent = "正在准备…";
-    worker.onerror = e => {
-        window.reportAppError?.("police-worker", e, e);
+    function failed(event, stage) {
         finish();
+        window.reportAppError?.("police-worker", {
+            name:event.name || event.type || "Error",
+            message:stage + " line=" + (event.lineno || 0) + " col=" + (event.colno || 0)
+        });
         el("policeStatus").textContent = "警用包组件加载失败，请联网并关闭所有字幕页面后重新打开";
-    };
+    }
+    try { worker = new Worker("./police-worker.mjs?api=2", {type:"module"}); }
+    catch (error) { return failed(error, "construct"); }
+    policeWorker = worker;
+    worker.onerror = event => failed(event, "load");
+    worker.onmessageerror = event => failed(event, "decode");
     worker.onmessage = async ({data}) => {
+        if (data.verify) return verifyFromPage(data.verify);
         if (data.read) {
             const {start, end, port} = data.read;
             try {
@@ -671,8 +719,10 @@ function managePolice(command) {
         el("policeStatus").textContent = command.remove ? "已卸载" : "警用包已就绪";
         await session.update(false, false); await refresh();
     };
-    worker.postMessage({busy:audioBusy});
-    worker.postMessage(command.file ? {fileSize:command.file.size, build:appVersion} : command);
+    try {
+        worker.postMessage({busy:audioBusy});
+        worker.postMessage(command.file ? {fileSize:command.file.size, build:appVersion} : command);
+    } catch (error) { failed(error, "send"); }
 }
 el("importPolice").onchange = e => {
     const file = e.target.files[0];
@@ -699,9 +749,14 @@ const requirements = [
 ];
 const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
 if (missing.length) {
-    window.reportAppError?.("unsupported", missing.join("、"));
+    window.reportAppError?.("unsupported", missing.join("、")
+        + " media=" + !!navigator.mediaDevices?.getUserMedia + " worklet=" + !!window.AudioWorkletNode
+        + " wasm=" + !!window.WebAssembly + " worker=" + !!window.Worker);
     el("install").disabled = el("importBase").disabled = true;
-    status("当前浏览器缺少：" + missing.join("、") + "。请在新版系统浏览器中打开");
+    const advice = missing.length === 1 && !navigator.locks?.request
+        ? "无法保证多个页面安全安装，请复制网址到新版系统浏览器打开"
+        : "请在新版系统浏览器中打开";
+    status("当前浏览器缺少：" + missing.join("、") + "。" + advice);
     el("copyPage").hidden = false;
     el("copyPage").onclick = async () => {
         const address = location.origin + location.pathname;

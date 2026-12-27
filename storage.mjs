@@ -192,6 +192,6 @@ export async function lacksStorageSpace(requiredBytes, context) {
 export function packFailure(error, context) {
     const stage = error.download || context.stage;
     const detail = "[" + stage + " free=" + (context.space || "unknown") + "] " +
-        (error.message || error.name);
+        (error.message || error.name) + (error.readDetail || "") + (error.timing || "");
     return {name:error.name, detail, stack:error.stack};
 }

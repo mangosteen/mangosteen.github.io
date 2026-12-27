@@ -1,13 +1,13 @@
 importScripts("engine.js");
-const workerBuild = "1c89746c88";
+const workerBuild = "4d91243bc1";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
 async function verifiedEngine(response) {
     if (!response.ok) throw Error("识别引擎下载失败（HTTP " + response.status + "）");
-    stage = "读取引擎";
+    phase("读取引擎");
     const bytes = await response.arrayBuffer();
-    stage = "校验引擎";
+    phase("校验引擎");
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
     if (hash !== engineHash) throw Error("识别引擎文件校验失败（收到 " + bytes.byteLength + " 字节）");
@@ -16,7 +16,7 @@ async function verifiedEngine(response) {
 
 async function loadEngine() {
     try {
-        stage = "请求引擎";
+        phase("请求引擎");
         return await verifiedEngine(await fetch("engine.wasm"));
     } catch {
         // An uncontrolled page can still have a verified offline copy.
@@ -24,7 +24,7 @@ async function loadEngine() {
             const cached = await caches.match("engine.wasm");
             if (cached) return await verifiedEngine(cached);
         } catch { /* Cache access can be denied or the cached version may differ. */ }
-        stage = "重新请求引擎";
+        phase("重新请求引擎");
         const response = await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"});
         try {
             return await verifiedEngine(response);
@@ -32,13 +32,18 @@ async function loadEngine() {
             if (stage !== "读取引擎" || !["TypeError", "NetworkError"].includes(error.name))
                 throw error;
             await new Promise(resolve => setTimeout(resolve, 1000));
-            stage = "重试引擎传输";
+            phase("重试引擎传输");
             return verifiedEngine(await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"}));
         }
     }
 }
 
-let stage, failedFile, failedPosition;
+let stage, failedFile, failedPosition, reportProgress;
+let recoveryMode = "normal";
+function phase(value) {
+    stage = value;
+    if (reportProgress) postMessage({type:"phase", build:workerBuild, stage});
+}
 async function recoverReads(fs, files, recovery) {
     const read = fs.stream_ops.read;
     const paths = new WeakMap(Object.entries(files).map(([path, file]) => [file, path]));
@@ -50,7 +55,18 @@ async function recoverReads(fs, files, recovery) {
         // A whole-file read can fail on memory-constrained devices even after reopening.
         async function load(offset, end) {
             try {
-                const data = await file.slice(offset, end).arrayBuffer();
+                let data;
+                try { data = await file.slice(offset, end).arrayBuffer(); }
+                catch (error) {
+                    if (error.name !== "NotReadableError" || end - offset > block) throw error;
+                    // Retry a bounded slice through the asynchronous FileReader API.
+                    data = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = reader.onabort = () => reject(reader.error);
+                        reader.readAsArrayBuffer(file.slice(offset, end));
+                    });
+                }
                 if (data.byteLength !== end - offset) return;
                 start = offset;
                 bytes = new Uint8Array(data);
@@ -62,6 +78,7 @@ async function recoverReads(fs, files, recovery) {
             await load(offset, offset + block);
         }
     }
+    if (recovery) recoveryMode = !bytes ? "reopen" : bytes.length === file.size ? "full" : "block";
     fs.stream_ops.read = function (stream, buffer, offset, length, position) {
         if (bytes && stream.node.contents === file && position >= start) {
             const count = Math.min(length, file.size - position);
@@ -88,9 +105,9 @@ async function recoverReads(fs, files, recovery) {
 }
 async function start({files, rate, channels, libraries, recovery}) {
     const wasmBinary = await loadEngine();
-    stage = "创建引擎";
+    phase("创建引擎");
     engine = await createGameSub({wasmBinary});
-    stage = "挂载资源";
+    phase("挂载资源");
     await recoverReads(engine.WORKERFS, files, recovery);
     for (const name of libraries) {
         engine.FS.mkdir("/" + name);
@@ -98,7 +115,7 @@ async function start({files, rate, channels, libraries, recovery}) {
             .map(([path, data]) => ({name: path.split("/")[1], data}));
         engine.FS.mount(engine.WORKERFS, {blobs}, "/" + name);
     }
-    stage = "初始化识别库";
+    phase("初始化识别库");
     session = new engine.Session(libraries, rate, channels);
 }
 self.onmessage = async ({data}) => {
@@ -108,6 +125,7 @@ self.onmessage = async ({data}) => {
         if (data.type === "start") {
             if (data.build && data.build !== workerBuild)
                 return postMessage({type:"mismatch", build:workerBuild});
+            reportProgress = data.progress;
             await start(data);
             postMessage({type:"ready", build:workerBuild});
         } else if (data.type === "configure") {
@@ -137,7 +155,7 @@ self.onmessage = async ({data}) => {
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
     } catch (error) {
-        postMessage({type:"error", build:workerBuild, stage, failedFile, failedPosition, name:error?.name || "Error",
+        postMessage({type:"error", build:workerBuild, stage, failedFile, failedPosition, recoveryMode, name:error?.name || "Error",
             message:error?.message || String(error)});
     }
 };
