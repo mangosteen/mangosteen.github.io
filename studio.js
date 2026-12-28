@@ -4,7 +4,22 @@
     const root = document.documentElement;
     let panel, previous, sequence = 0;
 
+    let observer;
+    function observeImpression(link) {
+        if (!window.IntersectionObserver) return;
+        observer = new IntersectionObserver(entries => {
+            if (link !== panel || document.hidden || !entries.some(entry =>
+                entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0)) return;
+            observer.disconnect();
+            observer = null;
+            window.dispatchEvent(new Event("studio-impression"));
+        });
+        observer.observe(link);
+    }
+
     function clear() {
+        observer?.disconnect();
+        observer = null;
         panel?.remove();
         panel = previous = null;
         root.classList.remove("with-studio");
@@ -56,6 +71,7 @@
             (document.querySelector("#captionView:not([hidden])") || document.body).append(link);
             root.classList.add("with-studio");
             window.dispatchEvent(new Event("resize"));
+            observeImpression(link);
         } catch {
             if (current === sequence) clear();
         }
@@ -64,6 +80,10 @@
     refresh();
     window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refresh();
+        if (document.hidden) observer?.disconnect();
+        else {
+            if (observer && panel) observer.observe(panel);
+            refresh();
+        }
     });
 })();

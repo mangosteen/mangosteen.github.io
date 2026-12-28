@@ -9,7 +9,7 @@
         "chapter-1", "chapter-2", "chapter-3", "chapter-4", "bag-stacking", "alien-rescue",
         "hell-trial", "radar-drug", "final-flush", "farm-strawberry", "mushroom-course",
         "iguana-contest", "russo-experiment", "griffin-gold", "rodgers-gold", "range-practice",
-        "golf-practice"
+        "golf-practice", "wanted", "manure-spreader"
     ];
     var progress = [
         "", "tracker/", "tracker/sources/", "news/", "privacy/", "guides/before-you-start/",
@@ -21,6 +21,61 @@
         "bing.com", "baidu.com", "sogou.com", "so.com", "duckduckgo.com", "yahoo.com",
         "yandex.com", "yandex.ru", "bilibili.com", "zhihu.com", "github.com", "weixin.qq.com"
     ];
+    function currentBuild() {
+        var version = document.getElementById("appVersion");
+        var build = version && (version.textContent || version.dataset.build);
+        var entry = document.getElementById("mapEntry");
+        if (!build && entry) {
+            var match = entry.src.match(/[?&]v=([a-f0-9]{10})(?:&|$)/);
+            if (match) build = match[1];
+        }
+        return build || "";
+    }
+
+    function visitorId() {
+        var key = "mangosteen.visitor";
+        var lifetime = 365 * 86400000;
+        var now = Date.now();
+        var stored = (localStorage.getItem(key) || "").split(":");
+        var expires = Number(stored[1]);
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(stored[0])
+            && expires > now && expires <= now + lifetime) return stored[0];
+
+        var id = crypto.randomUUID();
+        localStorage.setItem(key, id + ":" + (now + lifetime));
+        return id;
+    }
+
+    function usage(event) {
+        // Serialize first visits from tabs opened together.
+        try {
+            if (navigator.locks) {
+                navigator.locks.request("mangosteen.visitor", function () {
+                    sendUsage(event);
+                }).catch(function () {});
+                return;
+            }
+        } catch (_) {}
+        sendUsage(event);
+    }
+
+    function sendUsage(event) {
+        try {
+            var feature = location.pathname.split("/")[1];
+            if (!feature || feature === "index.html") feature = "radio";
+            else if (feature !== "progress" && sections.indexOf("/" + feature + "/") < 0) return;
+            var build = currentBuild();
+            var query = new URLSearchParams({
+                event:event, feature:feature, build:/^[a-f0-9]{10}$/.test(build) ? build : "unknown",
+                uid:visitorId()
+            });
+            fetch("https://ioctl.top/usage_collect?" + query, {
+                mode:"no-cors", credentials:"omit", cache:"no-store",
+                referrerPolicy:"no-referrer", keepalive:true
+            }).catch(function () {});
+        } catch (_) { /* Storage or reporting may be unavailable. */ }
+    }
+
     function referral() {
         if (!document.referrer) return "unknown";
         try {
@@ -88,16 +143,9 @@
             seen[key] = true;
             if (voice) voiceCount++;
             else count++;
-            var version = document.getElementById("appVersion");
-            var build = version && (version.textContent || version.dataset.build);
-            var entry = document.getElementById("mapEntry");
-            if (!build && entry) {
-                var match = entry.src.match(/[?&]v=([a-f0-9]{10})(?:&|$)/);
-                if (match) build = match[1];
-            }
             var data = {
                 kind:kind, name:name, message:message, source:source,
-                page:location.pathname.slice(0, 100), build:build || "",
+                page:location.pathname.slice(0, 100), build:currentBuild(),
                 referrer:referral(),
                 browser:[os && os[0], browser && browser[0]].join(" ").trim().slice(0, 120)
             };
@@ -105,6 +153,11 @@
             fetch(url, {mode:"no-cors", credentials:"omit", cache:"no-store",
                 referrerPolicy:"no-referrer", keepalive:true}).catch(function () {});
         } catch (_) { /* Reporting must never break the app or report itself. */ }
+    }
+
+    if (window.self === window.top) {
+        window.addEventListener("studio-impression", function () { usage("banner"); });
+        usage("visit");
     }
 
     window.reportAppError = report;

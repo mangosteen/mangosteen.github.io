@@ -7,7 +7,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=4";
 const el = id => document.getElementById(id);
-const appVersion = "23a1f162e0";
+const appVersion = "b42d17a3ed";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
