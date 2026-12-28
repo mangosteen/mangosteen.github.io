@@ -1,13 +1,13 @@
-import { verifyFromPage } from "./engine-client.mjs?api=3";
+import { verifyFromPage } from "./engine-client.mjs?api=4";
 import { setupSpeech } from "./speech.mjs";
 import { setupDiagnosis } from "./diagnosis.mjs?api=2";
 import { microphoneScope } from "./waveform.mjs";
 import { state, getFiles, libraryIds, packDirectory, removePackFile } from "./storage.mjs?api=2";
 import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
-import { capture } from "./capture.mjs?api=2";
+import { capture } from "./capture.mjs?api=4";
 const el = id => document.getElementById(id);
-const appVersion = "4d91243bc1";
+const appVersion = "23a1f162e0";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -21,7 +21,7 @@ const acoustic = () => voiceLab && voiceInput.value === "mic";
 let echoCancellation = null;
 function showInput(actual) {
     if (!voiceLab) return;
-    echoCancellation = actual ?? null;
+    echoCancellation = actual === undefined ? null : actual;
     const echo = actual === undefined ? "启动后检查回声消除"
         : actual === null ? "浏览器未报告回声消除状态"
         : actual ? "回声消除已开启" : "回声消除未开启";
@@ -54,6 +54,7 @@ let pageScroll;
 el("enterFullscreen").onclick = () => {
     pageScroll = window.scrollY;
     captionView.append(el("lines"));
+    if (el("studioPick")) captionView.append(el("studioPick"));
     captionView.hidden = false;
     document.body.classList.add("captions-only");
     el("exitFullscreen").focus({preventScroll: true});
@@ -69,6 +70,7 @@ function closeCaptionView() {
         exit.call(document)?.catch(() => {});
     }
     display.append(el("lines"));
+    if (el("studioPick")) document.body.append(el("studioPick"));
     captionView.hidden = true;
     document.body.classList.remove("captions-only");
     el("enterFullscreen").focus({preventScroll: true});
@@ -232,12 +234,20 @@ el("language").onchange = () => { localStorage.setItem("language", el("language"
 let retryTimer, retryCount = 0, manualResume = false;
 let waitingForInput = false;
 let baseManifest, policeManifest, reopenFiles = false;
-let failedRead;
+let failedRead, recoveryFrom;
 async function readFiles(signal) {
     if (!reopenFiles) return {files};
     const base = baseManifest, police = policeManifest, recovery = failedRead;
-    const fresh = await getFiles(base);
-    if (police) Object.assign(fresh, await getFiles(police));
+    let fresh;
+    try {
+        fresh = await getFiles(base);
+        if (police) Object.assign(fresh, await getFiles(police));
+    } catch (cause) {
+        const error = Error("重新打开识别库失败，请检查资源包");
+        error.name = cause.name;
+        error.readDetail = " reopen=failed pack=" + (fresh ? "police" : "base");
+        throw error;
+    }
     if (!signal.aborted && base === baseManifest && police === policeManifest) {
         files = fresh;
         reopenFiles = false;
@@ -249,14 +259,35 @@ function cancelRetry() {
     clearTimeout(retryTimer);
     retryTimer = undefined;
 }
+let versionCheckRequested = false;
+function checkEngineUpdate() {
+    // An old page cannot safely validate a new pack. Do not loop on visibility changes.
+    if (versionCheckRequested || !navigator.serviceWorker?.getRegistration) return;
+    versionCheckRequested = true;
+    const update = async () => {
+        try {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg && !reg.waiting && !reg.installing) await reg.update();
+        } catch (error) {
+            window.reportAppError?.("service-worker", {name:error.name, message:"引擎版本不一致，检查更新失败"});
+        }
+    };
+    if (navigator.onLine) update();
+    else window.addEventListener("online", update, {once:true});
+}
 function showError(error, startupId) {
     const id = startupId || error.startupId;
-    const detail = (id ? " start=" + id : "") + (error.readDetail || "")
+    recoveryFrom = id || crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
+    const pack = error.failedFile?.startsWith("police/") ? policeManifest : baseManifest;
+    const entry = error.failedFile && pack?.files.find(file => file.path === error.failedFile);
+    const detail = (id ? " start=" + id : " fault=" + recoveryFrom) + (error.readDetail || "")
+        + (entry ? " store=" + (entry.indexed ? "idb" : "opfs") : "")
         + (error.timing || "") + (error.audioDetail || "");
     if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", {
         name:error.name, stack:error.stack,
-        message:(error.message || "识别异常") + detail
-            + " retry=" + retryCount + " hidden=" + document.hidden
+        message:(error.message || "识别异常").slice(0, 60) + " retry=" + retryCount
+            + " hidden=" + document.hidden + detail
+            + (error.name === "EngineVersionError" ? " controlled=" + !!navigator.serviceWorker?.controller : "")
     });
     diagnosis.event("error", {name:error.name, message:error.message, detail});
     active = false;
@@ -297,7 +328,8 @@ function showError(error, startupId) {
         retryCount++;
         return;
     }
-    manualResume = recoverable;
+    if (error.name === "EngineVersionError") checkEngineUpdate();
+    manualResume = recoverable || error.name === "EngineVersionError";
     waitingForInput = false;
     el("toggle").textContent = "点按恢复";
     if (recoverable) {
@@ -322,7 +354,7 @@ function traceVoiceStartup(signal) {
     let done = false, lastState, phase, phaseAt;
     function report(name, error) {
         if (done) return;
-        const reason = error?.name || (name === "stopped" ?
+        const reason = error?.name ? error.name + (error.audioDetail || "") : (name === "stopped" ?
             (document.hidden ? "hidden" : enabled() ? "session" : "user") : "");
         const detail = phase ? phase + ":" + (elapsed() - phaseAt) + "ms" : "";
         window.reportAppError?.("voice-startup", {
@@ -371,6 +403,8 @@ const session = new ForegroundSession({
         diagnosis.event("capture-start", {libraries:[...libraries], baseVersion:heldVersion,
             gain:prefs.gain, silence:prefs.silence, mic:prefs.mic, sensitivity:prefs.sensitivity});
         const trace = voiceLab ? traceVoiceStartup(signal) : null;
+        const previousFault = recoveryFrom;
+        let recovered = "";
         await capture(readFiles, libraries, signal, value => {
             if (signal.aborted) return;
             if (value) trace?.finish("first-result");
@@ -388,11 +422,15 @@ const session = new ForegroundSession({
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
         }, diagnosis, (stage, state) => {
+            if (stage === "recovered") { recovered = state; return; }
             trace?.stage(stage, state);
             if (stage === "stable") {
-                if (retryCount) window.reportAppError?.("recognition-recovery", {
+                if (retryCount || previousFault || recovered) window.reportAppError?.("recognition-recovery", {
                     name:"stable", message:"处理采样已稳定 retry=" + retryCount
+                        + (previousFault ? " from=" + previousFault : "")
+                        + (trace ? " start=" + trace.id : "") + recovered
                 });
+                recoveryFrom = undefined;
                 retryCount = 0;
             }
             diagnosis.event("capture-stage", {stage});
@@ -425,6 +463,7 @@ el("toggle").onclick = async () => {
         waitingForInput = manualResume = false;
         cancelRetry();
         retryCount = 0;
+        recoveryFrom = undefined;
         await session.enable(false);
         status("识别已停止"); el("toggle").textContent = "开始识别";
     } else {
@@ -561,7 +600,7 @@ function installBase(file) {
         });
         status("基础包组件加载失败，请检查网络或切换浏览器后重试");
     }
-    try { worker = new Worker("./install-worker.mjs?api=2", {type:"module"}); }
+    try { worker = new Worker("./install-worker.mjs?api=4", {type:"module"}); }
     catch (error) { return failed(error, "construct"); }
     function finish() {
         worker?.terminate();
@@ -584,8 +623,12 @@ function installBase(file) {
             status("另一个页面正在安装基础包，请等待安装完成后刷新");
         } else if (data.error) {
             const message = data.detail || data.error;
-            window.reportAppError?.("base-install", {name:data.name, message, stack:data.stack});
-            if (data.stopDownload) localStorage.removeItem("baseDownload");
+            window.reportAppError?.("base-install", {name:data.name, stack:data.stack,
+                message:"source=" + (file ? "import" : "download") + " controlled="
+                    + !!navigator.serviceWorker?.controller + " " + message});
+            if (data.name === "EngineVersionError") checkEngineUpdate();
+            if (data.stopDownload || data.name === "EngineVersionError")
+                localStorage.removeItem("baseDownload");
             finish();
             el("baseNotice").textContent = data.error;
             el("baseNotice").hidden = false;
@@ -606,41 +649,52 @@ if ("serviceWorker" in navigator) {
     registerShell(true);
 }
 function registerShell(canRetry) {
-    let stage = "注册";
+    let stage = "注册", reused = false;
     const service = navigator.serviceWorker;
     // A failed update must not hide a working offline shell from the previous visit.
     service.register("./sw.js", {updateViaCache:"none"}).catch(async error => {
         const existing = await service.getRegistration().catch(() => null);
         if (!existing?.active) throw error;
-        window.reportAppError?.("service-worker", Error("更新注册失败，继续使用已安装版本"));
+        reused = true;
+        window.reportAppError?.("service-worker", {name:error.name,
+            message:"更新注册失败，继续使用已安装版本 controlled=" + !!service.controller});
         return existing;
     }).then(reg => {
-        if (!canRetry) window.reportAppError?.("service-worker-recovery", "重新注册成功");
         stage = "等待就绪";
         const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
         notice();
         reg.onupdatefound = () => reg.installing?.addEventListener("statechange", notice);
-        return service.ready;
+        const pending = setTimeout(() => {
+            window.reportAppError?.("service-worker", {name:"TimeoutError",
+                message:"等待离线服务就绪超过60秒 installing=" + !!reg.installing
+                    + " waiting=" + !!reg.waiting + " active=" + !!reg.active});
+        }, 60000);
+        return service.ready.finally(() => clearTimeout(pending));
     })
         .then(reg => {
             stage = "检查离线资源";
             const channel = new MessageChannel();
             const timeout = setTimeout(() => {
                 channel.port1.close();
+                window.reportAppError?.("service-worker", {name:"TimeoutError",
+                    message:"离线资源检查超时 controlled=" + !!service.controller});
                 offlineStatus();
             }, 10000);
             channel.port1.onmessage = event => {
                 clearTimeout(timeout);
                 shellReady = event.data === true;
+                if (shellReady && !canRetry && !reused)
+                    window.reportAppError?.("service-worker-recovery", "重新注册成功，离线资源齐全");
+                if (!shellReady) window.reportAppError?.("service-worker", "离线资源不完整");
                 offlineStatus(); channel.port1.close();
             };
             reg.active?.postMessage("check-shell", [channel.port2]);
         }).catch(error => {
-            const failure = Error(stage + "失败：" + (error?.message || "请求被拒绝"));
+            const failure = Error(stage + "失败");
             failure.name = error?.name || "Error";
             window.reportAppError?.("service-worker", {
                 name:failure.name, message:failure.message + " retry=" + !canRetry
-                    + " controlled=" + !!service.controller
+                    + " controlled=" + !!service.controller + " existing=" + reused
             });
             if (canRetry && stage === "注册" && failure.name !== "SecurityError") {
                 if (navigator.onLine) setTimeout(() => registerShell(false), 3000);
@@ -685,7 +739,7 @@ function managePolice(command) {
         });
         el("policeStatus").textContent = "警用包组件加载失败，请联网并关闭所有字幕页面后重新打开";
     }
-    try { worker = new Worker("./police-worker.mjs?api=2", {type:"module"}); }
+    try { worker = new Worker("./police-worker.mjs?api=4", {type:"module"}); }
     catch (error) { return failed(error, "construct"); }
     policeWorker = worker;
     worker.onerror = event => failed(event, "load");
@@ -707,6 +761,7 @@ function managePolice(command) {
         if (data.status) { el("policeStatus").textContent = data.status; return; }
         finish();
         if (data.error) {
+            if (data.name === "EngineVersionError") checkEngineUpdate();
             const action = command.file ? "import" : "remove";
             if (data.error !== "已暂停")
                 window.reportAppError?.("police-" + action, {

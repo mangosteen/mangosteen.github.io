@@ -60,19 +60,25 @@
             var name = clean(error && error.name).slice(0, 60);
             var message = clean(error && error.message || error);
             if (!name) name = (message.match(/\b\w+Error\b/) || [""])[0];
-            if (kind === "rejection") {
+            var origin;
+            if (kind === "rejection" || (kind === "error" && event)) {
                 var stack = String(error && error.stack || "");
-                var origin = /(?:safari-web|chrome|moz)-extension:\/\//i.test(stack) ? "extension" :
-                    stack.indexOf(location.origin + "/") >= 0 ? "site-frame" : "unknown";
+                origin = /(?:safari-web|chrome|moz)-extension:\/\//i.test(stack + " " + (event && event.filename || "")) ? "extension" :
+                    stack.indexOf(location.origin + "/") >= 0 ||
+                    (event && String(event.filename).indexOf(location.origin + "/") === 0)
+                        ? "site-frame" : "unknown";
+                if (origin === "extension") message = "外部扩展脚本异常";
                 message = ("origin=" + origin + " " + message).slice(0, 200);
             }
             var ua = navigator.userAgent;
             var os = ua.match(/(?:Android|Windows NT|Mac OS X|CPU OS|iPhone OS) [\d._]+/);
-            var browser = ua.match(/(?:Quark|UCBrowser|EdgA|EdgiOS|Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
+            var browser = ua.match(/(?:HeyTapBrowser|GSA|Quark|UCBrowser|EdgA|EdgiOS|Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
                 ua.match(/(?:Chrome|Version)\/[\d.]+/);
+            if (/BytedanceWebview/i.test(ua)) browser = ["BytedanceWebview"];
             var frames = String(error && error.stack || "")
                 .match(/[\w.-]+\.(?:m?js|html):\d+(?::\d+)?/g) || [];
-            if (event && event.filename) {
+            if (origin === "extension") frames = [];
+            if (event && event.filename && origin === "site-frame") {
                 var file = clean(event.filename.split(/[?#]/)[0].split("/").pop());
                 frames.unshift(file + ":" + event.lineno + ":" + event.colno);
             }
@@ -108,7 +114,18 @@
         } else if (event.target && /^(SCRIPT|LINK)$/.test(event.target.tagName)) {
             var url = event.target.src || event.target.href || "";
             if (url.indexOf(location.origin + "/") === 0) {
-                report("resource", url.split(/[?#]/)[0].split("/").pop());
+                var target = event.target, status = "unknown";
+                try {
+                    var timings = performance.getEntriesByName(url, "resource");
+                    var timing = timings[timings.length - 1];
+                    if (timing && timing.responseStatus) status = Number(timing.responseStatus);
+                } catch (_) {}
+                var type = target.tagName === "SCRIPT" ? (target.type === "module" ? "module" : "script")
+                    : target.rel === "preload" ? "preload" : "link";
+                var as = /^(font|fetch|script|style)$/.test(target.as) ? target.as : "other";
+                report("resource", url.split(/[?#]/)[0].split("/").pop()
+                    + " type=" + type + " as=" + as + " http=" + status
+                    + " controlled=" + !!(navigator.serviceWorker && navigator.serviceWorker.controller));
             }
         }
     }, true);

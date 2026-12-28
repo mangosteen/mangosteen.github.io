@@ -80,7 +80,7 @@
   ]
 }
 </script>
-<script defer src="./analytics.js"></script>
+<script defer src="./analytics.js"></script><link rel="stylesheet" href="./studio.css"><script defer src="./studio.js"></script>
 <link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css">
 </head>
 <body>
@@ -148,7 +148,7 @@
 <p id="baseNotice" role="status" hidden></p>
 <p><a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/base.zip">下载新版完整基础包 ZIP(无法自动安装使用)</a></p>
 <label>导入本地基础包 ZIP <input id="importBase" type="file" accept=".zip"></label></section>
-<section><h2>警用电台</h2><p>如需识别警用电台，请先下载警用包 ZIP，再导入本地 ZIP。</p>
+<section><h2>警用电台</h2><p>请在这里导入完整的 police.zip。请勿选择基础包或电台修复包。</p>
 <a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/police.zip">下载警用包 ZIP</a>
 <div class="actions">
 <button id="pausePolice" hidden>暂停</button>
@@ -164,7 +164,7 @@
 <p>推进故事前，先看<a href="./guides/">分章攻略</a>，核对容易错过的任务和物品。想试试不同玩法，可以按主机型号查询<a href="./cheats/">作弊码和按键顺序</a>，或阅读<a href="./save-editor/">存档与游戏修改教程</a>。</p>
 <p>先在<a href="./progress/zh/dex/weapons/">武器图鉴</a>或<a href="./progress/zh/dex/vehicles/">载具图鉴</a>查找条目，再到<a href="./rankings/">载具与武器排行榜</a>按类别比较评分，或跳转到地图查看位置。</p>
 </section><section>
-<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="4d91243bc1"></code></small>
+<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="23a1f162e0"></code></small>
 <div id="scopePanel" hidden><h2>麦克风输入波形</h2>
 <p>在线时，本站会将错误摘要（含安装失败步骤和可用存储配额区间）、代码位置、页面路径、版本和浏览器信息发送到 ioctl.top，用于排查故障。服务端会记录 IP 地址，错误摘要会交由第三方 AI 服务分析。</p>
 <canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
@@ -185,10 +185,13 @@ var startupTimer = setTimeout(function () {
 window.addEventListener("DOMContentLoaded", function () {
     clearTimeout(startupTimer);
     if (document.getElementById("appVersion").textContent) return;
-    document.getElementById("status").textContent =
-        "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";
+    var supported = "noModule" in document.createElement("script") &&
+        !!(window.AudioWorkletNode && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    document.getElementById("status").textContent = supported
+        ? "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器"
+        : "当前环境缺少模块或麦克风处理能力，请使用新版系统浏览器打开本站并允许麦克风访问。";
 });
 </script>
-<script type="module" src="./app.mjs?api=3"></script>
+<script type="module" src="./app.mjs?api=4"></script>
 </body>
 </html>

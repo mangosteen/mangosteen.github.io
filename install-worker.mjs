@@ -3,10 +3,10 @@ import {
     getFiles, state, libraryIds, lacksStorageSpace, packFailure, packDirectory,
     packFile, missingBytes, openPackDisk
 } from "./storage.mjs?api=2";
-import {fetchPatch, restoreRadio} from "./radio-update.mjs?api=2";
-import { verifyPack } from "./engine-client.mjs?api=3";
+import {fetchPatch, restoreRadio} from "./radio-update.mjs?api=4";
+import { verifyPack } from "./engine-client.mjs?api=4";
 
-import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs?api=2";
+import {archiveChunks, requestBase, downloadArchive, openBaseArchive} from "./base-archive.mjs?api=4";
 
 function requestManifest(url) {
     const label = url.startsWith("./") ? "站点基础包清单" : "镜像基础包清单";

@@ -9,7 +9,10 @@ export function engineError(data) {
         const block = Math.floor((data.failedPosition || 0) / 4194304);
         message = "本地识别文件读取中断";
         readDetail = " cause=" + cause + " block=" + block
-            + " recovery=" + (data.recoveryMode || "unknown");
+            + " recovery=" + (data.recoveryMode || "unknown")
+            + " file=" + (data.failedFile.endsWith("/fp_index.bin") ? "index" :
+                data.failedFile.endsWith("/subtitles.sqlite") ? "subtitle" : "other")
+            + (data.readInfo || "");
     } else if (name === "Error" && /^-?\d+$/.test(message)) {
         // Native exception pointers are not stable error codes.
         name = "NativeEngineError";
@@ -18,7 +21,7 @@ export function engineError(data) {
     const error = Error(stage + "失败：" + message);
     error.name = name;
     error.engineStage = stage;
-    error.readDetail = readDetail;
+    error.readDetail = readDetail + (data.transfer || "");
     error.failedFile = data.failedFile;
     error.failedPosition = data.failedPosition;
     return error;
@@ -26,7 +29,7 @@ export function engineError(data) {
 
 export function openEngine(files, rate, channels, libraries, signal, build, recovery, onPhase) {
     return new Promise((resolve, reject) => {
-        let worker, stage = "创建线程";
+        let worker, stage = "创建线程", transfer = "", mismatch = "";
         const started = performance.now();
         let entered = started;
         // Bound each stall separately, without counting microphone permission time.
@@ -48,8 +51,9 @@ export function openEngine(files, rate, channels, libraries, signal, build, reco
             cleanup();
             worker?.terminate();
             worker = null;
-            const error = engineError({stage:e.stage || stage, name:e.name, message:e.message,
-                failedFile:e.failedFile, failedPosition:e.failedPosition, recoveryMode:e.recoveryMode});
+            const error = engineError({...e, stage:e.stage || stage, name:e.name, message:e.message,
+                transfer:e.transfer || transfer});
+            if (mismatch) error.readDetail += mismatch;
             const now = performance.now();
             error.timing = " stageMs=" + Math.round(now - entered) + " totalMs=" + Math.round(now - started);
             reject(error);
@@ -70,6 +74,9 @@ export function openEngine(files, rate, channels, libraries, signal, build, reco
                 current.onmessage = ({data}) => {
                     if (worker !== current) return;
                     if (build && data.build !== build) {
+                        const version = value => /^[a-f0-9]{10}$/.test(value) ? value : "unknown";
+                        mismatch = " expected=" + version(build) + " actual=" + version(data.build)
+                            + " reload=" + retry;
                         if (!retry && !signal?.aborted) {
                             current.terminate();
                             return start(true);
@@ -77,10 +84,16 @@ export function openEngine(files, rate, channels, libraries, signal, build, reco
                         return fail({stage:"核对识别引擎版本", name:"EngineVersionError",
                             message:"请联网并关闭所有字幕页面后重新打开"});
                     }
-                    if (data.type === "phase") return phase(data.stage);
+                    if (data.type === "phase") {
+                        transfer = data.transfer || "";
+                        return phase(data.stage);
+                    }
                     if (data.type !== "ready") return fail(data);
                     cleanup();
                     worker = null;
+                    transfer = data.loadedVia || "";
+                    current.recoveryDetail = (recovery ? " recovery=" + data.recoveryMode + (data.readInfo || "") : "")
+                        + (mismatch ? " versionReload=true" : "") + (transfer.includes("via=primary") ? "" : transfer);
                     resolve(current);
                 };
                 current.postMessage({type:"start", progress:true, files, rate, channels, libraries, build, recovery});

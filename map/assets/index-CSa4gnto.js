@@ -987,26 +987,30 @@ async function YI(path) {
         clearTimeout(timer);
         const url = new URL(path, document.baseURI);
         const label = translation ? "译文" : path.split("/").pop();
+        let cacheState = "unused";
         const detail = () => "地图 " + label + " first=" + firstError.name
             + " ms=" + Math.round(performance.now() - started)
-            + " controlled=" + !!navigator.serviceWorker?.controller;
+            + " cache=" + cacheState + " controlled=" + !!navigator.serviceWorker?.controller;
         if (translation || locations) {
             // A stalled cache lookup must not prevent the fallback.
             let cacheTimer;
             async function cachedValue() {
                 const cache = await caches.open("map:" + new URL("./", document.baseURI).href);
                 const cached = await cache.match(url.href);
-                if (cached?.ok) return validate(await cached.json());
+                if (!cached?.ok) { cacheState = "miss"; return; }
+                const value = validate(await cached.json());
+                cacheState = "hit";
+                return value;
             }
             try {
                 const value = await Promise.race([cachedValue(), new Promise(resolve => {
-                    cacheTimer = setTimeout(resolve, 1500);
+                    cacheTimer = setTimeout(() => { cacheState = "timeout"; resolve(); }, 1500);
                 })]);
                 if (value) {
                     window.reportAppError?.("map-recovery", Error(detail() + " cached"));
                     return value;
                 }
-            } catch { /* Unavailable or invalid cache. */ }
+            } catch { cacheState = "unavailable-or-invalid"; }
             finally { clearTimeout(cacheTimer); }
             if (translation) {
                 window.reportAppError?.("map-recovery", Error(detail() + " original-labels"));
@@ -1031,6 +1035,7 @@ async function YI(path) {
                 request.send();
             }));
             if (locations) saveLocations(value);
+            window.reportAppError?.("map-recovery", Error(detail() + " retry=ok"));
             return value;
         } catch (retryError) {
             throw Error(detail() + "，" + firstError + "，重试时" + retryError.message);
@@ -1049,17 +1054,36 @@ if ("serviceWorker" in navigator) {
     });
 }
 const nL = document.getElementById("app");
-const mapIntro = document.getElementById("mapIntro");
+const mapIntro = document.getElementById("mapIntro") || document.createElement("section");
+const mapStatus = mapIntro.querySelector("[role=status]") || document.createElement("p");
 const mapGuide = document.getElementById("mapGuide");
 async function startMap() {
+    if (!nL) {
+        window.reportAppError?.("error", Error("地图缺少根节点"));
+        const warning = document.createElement("p");
+        warning.textContent = "地图页面不完整，请重新加载。";
+        document.body?.appendChild(warning);
+        return;
+    }
+    if (nL.dataset.mapState) return;
+    nL.dataset.mapState = "loading";
     window.removeEventListener("online", startMap);
-    mapIntro.querySelector("[role=status]").textContent = "正在加载地图数据…";
     try {
+        if (!mapStatus.parentNode) {
+            mapStatus.setAttribute("role", "status");
+            mapIntro.appendChild(mapStatus);
+            window.reportAppError?.("map-recovery", Error("地图已重建状态节点 intro=" + !!mapIntro.id));
+        }
+        if (!mapIntro.parentNode) nL.appendChild(mapIntro);
+        mapStatus.textContent = "正在加载地图数据…";
         const data = await tL();
         nL.textContent = "";
         fi(() => qr(VI, {data}), nL);
-        mapGuide.open = false;
-        document.getElementById("scroll").prepend(mapGuide);
+        nL.dataset.mapState = "ready";
+        if (mapGuide) {
+            mapGuide.open = false;
+            document.getElementById("scroll")?.prepend(mapGuide);
+        }
     } catch (error) {
         if (window.reportAppError) window.reportAppError("error", error);
         const notice = document.createElement("span");
@@ -1070,7 +1094,8 @@ async function startMap() {
         retry.textContent = "重新加载地图";
         retry.onclick = startMap;
         notice.append(retry);
-        replaceMapContents(mapIntro.querySelector("[role=status]"), notice);
+        delete nL.dataset.mapState;
+        replaceMapContents(mapStatus, notice);
         replaceMapContents(nL, mapIntro);
         window.addEventListener("online", startMap, {once:true});
     }

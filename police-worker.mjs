@@ -4,7 +4,7 @@ import {
     openPackDisk, removePackFile
 } from "./storage.mjs?api=2";
 import { zipEntries } from "./zip.mjs?api=2";
-import { verifyPack } from "./engine-client.mjs?api=3";
+import { verifyPack } from "./engine-client.mjs?api=4";
 let busy = false, controller;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function yieldToAudio() {
@@ -45,7 +45,8 @@ async function unpack(root, archive, manifest) {
     const entries = await zipEntries(archive);
     context.stage = "validate ZIP headers";
     if (entries.has("radio/fp_index.bin") && !entries.has("dct.entries.bin"))
-        throw Error("这是基础包或电台修复包，请在这里选择完整的警用包 police.zip");
+        throw Object.assign(Error("这是基础包或电台修复包，请在这里选择完整的警用包 police.zip"),
+            {name:"WrongPackError"});
     for (const file of manifest.files) {
         const name = file.path.split("/")[1];
         const entry = entries.get(name);
@@ -145,8 +146,15 @@ self.onmessage = async ({data}) => {
             const zip = localArchive(data.fileSize, manifest.chunkSize);
             await unpack(root, zip, manifest);
             context.stage = "verify engine";
-            const files = await getFiles(manifest);
-            await verifyPack(files, ["police"], controller.signal, data.build);
+            const verify = async recovery => {
+                const files = await getFiles(manifest);
+                await verifyPack(files, ["police"], controller.signal, data.build, recovery);
+            };
+            try { await verify(); }
+            catch (error) {
+                if (!error.failedFile || controller.signal.aborted) throw error;
+                await verify({file:error.failedFile, position:error.failedPosition});
+            }
             await yieldToAudio();
             context.stage = "save state";
             await state("police", manifest);
@@ -167,6 +175,6 @@ self.onmessage = async ({data}) => {
     } catch (e) {
         const message = e.name === "QuotaExceededError" ? "存储空间不足，请释放空间后重新导入" :
             e.name === "UnknownError" ? "无法读写警用包，请检查浏览器存储权限和可用空间" : String(e);
-        postMessage({...packFailure(e, context), error:controller.signal.aborted ? "已暂停" : message});
+        postMessage({...packFailure(e, context), error:controller.signal.aborted ? "已暂停" : e.name === "WrongPackError" ? e.message : message});
     } finally { controller = null; }
 };

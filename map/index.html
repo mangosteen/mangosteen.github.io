@@ -18,7 +18,7 @@
 <meta name="twitter:image" content="https://mangosteen.github.io/palm-dawn.webp">
     <link rel="canonical" href="https://mangosteen.github.io/map/">
     <title>GTA6互动地图中文版 - 收藏品位置与全收集地图</title>
-    <script defer src="../analytics.js"></script>
+    <script defer src="../analytics.js"></script><link rel="stylesheet" href="../studio.css"><script defer src="../studio.js"></script>
     <script>
       window.addEventListener("error", function (event) {
         var entry = document.getElementById("mapEntry");
@@ -37,7 +37,7 @@
         if (message) message.textContent = "地图加载失败，请检查网络后刷新，或在系统浏览器中打开。";
       }, true);
     </script>
-    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=2f6a841283"></script>
+    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=1a7ff5a639"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DZzE_B7Y.css">
     <link rel="stylesheet" href="../tabs.css">
     <style>
@@ -72,7 +72,8 @@
       </section>
     </div>
     <script>
-      document.querySelector("#mapIntro [role=status]").textContent = "地图加载中… 首次加载可能较慢，请耐心等待。";
+      var mapLoading = document.querySelector("#mapIntro [role=status]");
+      if (mapLoading) mapLoading.textContent = "地图加载中… 首次加载可能较慢，请耐心等待。";
     </script>
   </body>
 </html>

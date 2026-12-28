@@ -3,11 +3,14 @@ import {digest} from "./install.mjs";
 
 export async function requestBase(url, label, format) {
     for (let attempt = 0; ; attempt++) {
-        let response;
+        let response, timer;
+        const controller = new AbortController();
+        const started = performance.now();
+        timer = setTimeout(() => controller.abort(), format === "json" ? 15000 : 60000);
         try {
             response = await fetch(url, {
                 cache:"no-store", credentials:"omit",
-                signal:format === "json" ? AbortSignal.timeout?.(15000) : undefined
+                signal:controller.signal
             });
             if (response.ok) {
                 if (format === "json") return {manifest:await response.json(), url:response.url};
@@ -17,11 +20,14 @@ export async function requestBase(url, label, format) {
         } catch (error) {
             if (error.name === "SyntaxError") throw Error(label + "格式错误，请稍后重试");
             if (attempt) {
-                const reason = error.name === "TimeoutError" ? "请求超时" :
+                const reason = controller.signal.aborted || error.name === "TimeoutError" ? "请求超时" :
                     response ? "读取中断" : "网络请求失败";
-                throw Error(label + reason + "，请检查网络后重试");
+                const failure = Error(label + reason + "，请检查网络后重试或导入完整基础包 ZIP");
+                failure.readDetail = " attempts=2 ms=" + Math.round(performance.now() - started)
+                    + " body=" + !!response;
+                throw failure;
             }
-        }
+        } finally { clearTimeout(timer); }
         if (response && !response.ok) {
             await response.body?.cancel().catch(() => {});
             const code = response.status;
@@ -81,21 +87,27 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
             }
             return blob;
         }
-        let attempts = 0;
+        let attempts = 0, lastResponse = "none", interruption = "none";
         function interrupted(reason, allowRestart = false) {
             const error = Error("基础包 ZIP 传输中断（" + reason + "），请重试或导入完整基础包 ZIP");
+            error.readDetail = " attempts=" + attempts + " last=" + lastResponse
+                + " cause=" + interruption + " resumable=" + canResume;
             error.restart = allowRestart && !retried && offset <= 4 * 1024 * 1024;
             return error;
         }
         async function resume() {
-            await reader.cancel().catch(() => {});
+            reader.cancel().catch(() => {});
             // Share one retry budget across all interruptions in this transfer.
             while (attempts < 3) {
                 const delay = 1000 * 2 ** attempts++;
                 await new Promise(resolve => setTimeout(resolve, delay));
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 30000);
                 const next = await fetch(url, {
-                    cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"}
-                }).catch(() => null);
+                    cache:"no-store", credentials:"omit", headers:{Range:"bytes=" + offset + "-"},
+                    signal:controller.signal
+                }).catch(() => null).finally(() => clearTimeout(timer));
+                lastResponse = next ? next.status : controller.signal.aborted ? "timeout" : "network";
                 if (!next || next.status >= 500 || next.status === 408) {
                     await next?.body?.cancel().catch(() => {});
                     continue;
@@ -118,7 +130,20 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
         }
         async function read() {
             for (;;) {
-                const chunk = await reader.read().catch(() => null);
+                let timer;
+                const chunk = await Promise.race([reader.read().catch(() => null),
+                    new Promise(resolve => {
+                        timer = setTimeout(() => resolve("timeout"), 60000);
+                    })]).finally(() => clearTimeout(timer));
+                if (chunk === "timeout") {
+                    interruption = "timeout";
+                    if (!canResume || offset >= total || retried) {
+                        reader.cancel().catch(() => {});
+                        throw interrupted("读取超时", true);
+                    }
+                    await resume();
+                    continue;
+                }
                 if (chunk && !chunk.done) {
                     if (!encoded && total > 0 && offset + chunk.value.length > total) {
                         await reader.cancel().catch(() => {});
@@ -127,6 +152,7 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
                     return chunk;
                 }
                 if (chunk && (!total || offset === total || encoded)) return chunk;
+                interruption = chunk ? "short" : "read";
                 if (!canResume || offset >= total || retried)
                     throw interrupted(chunk ? "响应提前结束" : "读取中断", true);
                 await resume();

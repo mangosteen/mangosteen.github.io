@@ -20,6 +20,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith("/sw.js")) return;
   const p = url.pathname;
+  if (p.endsWith("/studio.json")) return;
   if (p === LOCATIONS.pathname) {
     e.respondWith(locationsResponse(e));
     return;
@@ -45,13 +46,17 @@ function locationsResponse(event) {
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
-  const refresh = fetch(event.request, {signal: controller.signal}).then(checked).then(async response => {
+  const refresh = fetch(event.request, {signal: controller.signal}).then(checked)
+    .finally(() => clearTimeout(timer));
+  event.waitUntil(refresh.then(async response => {
+    const copy = response.clone();
     const store = await cache;
-    if (store) await store.put(key, response.clone()).catch(() => {});
-    return response;
-  }).finally(() => clearTimeout(timer));
-  event.waitUntil(refresh.catch(() => {}));
-  return cache.then(store => store && store.match(key)).then(checked).catch(() => refresh);
+    if (store) await store.put(key, copy);
+  }).catch(() => {}));
+  // A retry must be able to bypass a blocked CacheStorage backend.
+  if (new URL(event.request.url).searchParams.has("retry")) return refresh;
+  const hit = cache.then(store => store && store.match(key)).then(checked);
+  return Promise.race([hit, refresh.catch(() => hit)]).catch(() => refresh);
 }
 
 async function networkFirst(req) {

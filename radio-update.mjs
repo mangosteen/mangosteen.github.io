@@ -1,5 +1,5 @@
 import { packFile } from "./storage.mjs?api=2";
-import {requestBase} from "./base-archive.mjs?api=2";
+import {requestBase} from "./base-archive.mjs?api=4";
 import {digest} from "./install.mjs";
 import {zipEntries} from "./zip.mjs?api=2";
 

@@ -45,7 +45,7 @@
   }
 }
 </script>
-<script defer src="./analytics.js"></script>
+<script defer src="./analytics.js"></script><link rel="stylesheet" href="./studio.css"><script defer src="./studio.js"></script>
 <link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./tabs.css">
 </head>
 <body class="voice-lab">
@@ -150,7 +150,7 @@
 <p id="baseNotice" role="status" hidden></p>
 <p><a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/base.zip">下载新版完整基础包 ZIP(无法自动安装使用)</a></p>
 <label>导入本地基础包 ZIP <input id="importBase" type="file" accept=".zip"></label></section>
-<section><h2>警用电台</h2><p>如需识别警用电台，请先下载警用包 ZIP，再导入本地 ZIP。</p>
+<section><h2>警用电台</h2><p>请在这里导入完整的 police.zip。请勿选择基础包或电台修复包。</p>
 <a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/police.zip">下载警用包 ZIP</a>
 <div class="actions">
 <button id="pausePolice" hidden>暂停</button>
@@ -167,7 +167,7 @@
 <p>麦克风采音时，设备会尝试消除回声。游戏原声较弱时会降低下一句的朗读音量。暂时没有新匹配时，字幕和朗读会沿当前节目的时间线继续。若朗读影响识别，可改用手柄分线，让游戏原声直接进入设备。</p>
 <p>想安静地看字幕，可以<a href="./">返回普通字幕</a>。两个页面共用本机已安装的字幕包。</p>
 </section><section>
-<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="4d91243bc1"></code></small>
+<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="23a1f162e0"></code></small>
 <div id="scopePanel" hidden><h2>麦克风输入波形</h2>
 <p>在线时，本站会将错误摘要（含安装失败步骤和可用存储配额区间）、代码位置、页面路径、版本和浏览器信息发送到 ioctl.top，用于排查故障。同传启动时还会上报临时会话编号、输入模式、各阶段耗时、音频状态和启动结果，不含录音或字幕内容。服务端会记录 IP 地址，错误摘要会交由第三方 AI 服务分析。</p>
 <canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
@@ -188,10 +188,13 @@ var startupTimer = setTimeout(function () {
 window.addEventListener("DOMContentLoaded", function () {
     clearTimeout(startupTimer);
     if (document.getElementById("appVersion").textContent) return;
-    document.getElementById("status").textContent =
-        "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器";
+    var supported = "noModule" in document.createElement("script") &&
+        !!(window.AudioWorkletNode && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    document.getElementById("status").textContent = supported
+        ? "应用加载失败，请联网后关闭所有字幕页面再重新打开，或使用新版系统浏览器"
+        : "当前环境缺少模块或麦克风处理能力，请使用新版系统浏览器打开本站并允许麦克风访问。";
 });
 </script>
-<script type="module" src="./app.mjs?api=3"></script>
+<script type="module" src="./app.mjs?api=4"></script>
 </body>
 </html>

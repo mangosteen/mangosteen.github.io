@@ -1,89 +1,116 @@
 importScripts("engine.js");
-const workerBuild = "4d91243bc1";
+const workerBuild = "23a1f162e0";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
-async function verifiedEngine(response) {
-    if (!response.ok) throw Error("识别引擎下载失败（HTTP " + response.status + "）");
-    phase("读取引擎");
-    const bytes = await response.arrayBuffer();
-    phase("校验引擎");
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
-    if (hash !== engineHash) throw Error("识别引擎文件校验失败（收到 " + bytes.byteLength + " 字节）");
-    return bytes;
-}
-
+let transfer = "", loadedVia = "";
 async function loadEngine() {
-    try {
-        phase("请求引擎");
-        return await verifiedEngine(await fetch("engine.wasm"));
-    } catch {
-        // An uncontrolled page can still have a verified offline copy.
+    let previous = "";
+    // Bound a stalled body too, so a verified offline copy still gets a chance.
+    for (const source of ["primary", "cache", "reload", "retry"]) {
+        const reload = source === "reload" || source === "retry";
+        if (source === "retry") await new Promise(resolve => setTimeout(resolve, 1000));
+        const controller = new AbortController();
+        let timer;
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                reject(new DOMException("引擎传输超时", "TimeoutError"));
+                controller.abort();
+            }, source === "cache" ? 4000 : 45000);
+        });
         try {
-            const cached = await caches.match("engine.wasm");
-            if (cached) return await verifiedEngine(cached);
-        } catch { /* Cache access can be denied or the cached version may differ. */ }
-        phase("重新请求引擎");
-        const response = await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"});
-        try {
-            return await verifiedEngine(response);
+            transfer = " via=" + source + previous;
+            phase(source === "cache" ? "检查引擎缓存" : reload ? "重新请求引擎" : "请求引擎");
+            const request = source === "cache" ? caches.match("engine.wasm") :
+                fetch(reload ? "engine.wasm?retry=" + Date.now() : "engine.wasm",
+                    {signal:controller.signal, cache:reload ? "no-store" : "default"});
+            const response = await Promise.race([request, timeout]);
+            if (!response) continue;
+            if (!response.ok) throw Error("识别引擎下载失败（HTTP " + response.status + "）");
+            phase("读取引擎");
+            const bytes = await Promise.race([response.arrayBuffer(), timeout]);
+            clearTimeout(timer);
+            phase("校验引擎");
+            const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+            const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+            if (hash !== engineHash) throw Error("识别引擎文件校验失败（收到 " + bytes.byteLength + " 字节）");
+            return bytes;
         } catch (error) {
-            if (stage !== "读取引擎" || !["TypeError", "NetworkError"].includes(error.name))
+            if (source === "retry" || (source === "reload" &&
+                (stage !== "读取引擎" || !["TypeError", "NetworkError"].includes(error.name))))
                 throw error;
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            phase("重试引擎传输");
-            return verifiedEngine(await fetch("engine.wasm?retry=" + Date.now(), {cache:"no-store"}));
-        }
+            const reason = ["TimeoutError", "NetworkError", "TypeError", "AbortError"].includes(error.name)
+                ? error.name : "other";
+            previous += " " + source + "=" + stage + ":" + reason;
+        } finally { clearTimeout(timer); }
     }
 }
 
 let stage, failedFile, failedPosition, reportProgress;
-let recoveryMode = "normal";
+let recoveryMode = "normal", readInfo = "";
 function phase(value) {
     stage = value;
-    if (reportProgress) postMessage({type:"phase", build:workerBuild, stage});
+    if (reportProgress) postMessage({type:"phase", build:workerBuild, stage, transfer});
 }
 async function recoverReads(fs, files, recovery) {
     const read = fs.stream_ops.read;
     const paths = new WeakMap(Object.entries(files).map(([path, file]) => [file, path]));
     // Keep recovered bytes in the worker. Re-wrapping them in a Blob still uses FileReaderSync.
     const file = recovery && files[recovery.file];
-    let bytes, start = 0;
+    let bytes, tail, start = 0;
+    const block = 4 * 1024 * 1024;
+    let method = "none";
     if (file) {
-        const block = 4 * 1024 * 1024;
         // A whole-file read can fail on memory-constrained devices even after reopening.
         async function load(offset, end) {
             try {
                 let data;
-                try { data = await file.slice(offset, end).arrayBuffer(); }
-                catch (error) {
-                    if (error.name !== "NotReadableError" || end - offset > block) throw error;
+                try {
+                    data = await file.slice(offset, end).arrayBuffer();
+                    method = "buffer";
+                } catch (error) {
+                    if (!["NotReadableError", "NotFoundError"].includes(error.name) || end - offset > block) throw error;
                     // Retry a bounded slice through the asynchronous FileReader API.
                     data = await new Promise((resolve, reject) => {
+                        method = "reader";
                         const reader = new FileReader();
                         reader.onload = () => resolve(reader.result);
                         reader.onerror = reader.onabort = () => reject(reader.error);
                         reader.readAsArrayBuffer(file.slice(offset, end));
                     });
                 }
-                if (data.byteLength !== end - offset) return;
-                start = offset;
-                bytes = new Uint8Array(data);
-            } catch { /* Try a smaller region or the fresh synchronous reader. */ }
+                if (data.byteLength !== end - offset) { method = "short"; return; }
+                return new Uint8Array(data);
+            } catch { method = "failed"; }
         }
-        if (file.size <= 80 * 1024 * 1024) await load(0, file.size);
+        if (file.size <= 80 * 1024 * 1024) bytes = await load(0, file.size);
         if (!bytes && file.size > block) {
-            const offset = Math.min(recovery.position || 0, file.size - block);
-            await load(offset, offset + block);
+            // Cover reads on either side of the failed position, including a block boundary.
+            const position = recovery.position || 0;
+            start = Math.min(Math.max(0, position - block / 2), file.size - block);
+            bytes = await load(start, start + block);
+            if (bytes && start + block < file.size) {
+                const firstMethod = method;
+                tail = await load(start + block, Math.min(file.size, start + 2 * block));
+                method = firstMethod + "+" + method;
+            }
         }
     }
-    if (recovery) recoveryMode = !bytes ? "reopen" : bytes.length === file.size ? "full" : "block";
+    const covered = (bytes?.length || 0) + (tail?.length || 0);
+    if (recovery) recoveryMode = !bytes ? "reopen" : covered === file.size ? "full" : "block";
+    if (recovery) readInfo = " target=" + Math.floor((recovery.position || 0) / block)
+        + " load=" + method + " span=" + Math.ceil(covered / block);
     fs.stream_ops.read = function (stream, buffer, offset, length, position) {
         if (bytes && stream.node.contents === file && position >= start) {
             const count = Math.min(length, file.size - position);
-            if (count > 0 && position + count <= start + bytes.length) {
-                buffer.set(bytes.subarray(position - start, position - start + count), offset);
+            const at = position - start;
+            if (count > 0 && at + count <= covered) {
+                const first = Math.max(0, Math.min(count, bytes.length - at));
+                if (first) buffer.set(bytes.subarray(at, at + first), offset);
+                if (first < count) {
+                    const next = at + first - bytes.length;
+                    buffer.set(tail.subarray(next, next + count - first), offset + first);
+                }
                 return count;
             }
         }
@@ -98,6 +125,7 @@ async function recoverReads(fs, files, recovery) {
             } catch (retryError) {
                 failedFile = paths.get(stream.node.contents);
                 failedPosition = position;
+                if (recovery) readInfo += " same=" + (stream.node.contents === file);
                 throw retryError;
             }
         }
@@ -105,6 +133,8 @@ async function recoverReads(fs, files, recovery) {
 }
 async function start({files, rate, channels, libraries, recovery}) {
     const wasmBinary = await loadEngine();
+    loadedVia = transfer;
+    transfer = "";
     phase("创建引擎");
     engine = await createGameSub({wasmBinary});
     phase("挂载资源");
@@ -127,7 +157,7 @@ self.onmessage = async ({data}) => {
                 return postMessage({type:"mismatch", build:workerBuild});
             reportProgress = data.progress;
             await start(data);
-            postMessage({type:"ready", build:workerBuild});
+            postMessage({type:"ready", build:workerBuild, recoveryMode, readInfo, loadedVia});
         } else if (data.type === "configure") {
             stage = "配置识别";
             const {silence,gain,sensitivity,mic} = data.settings;
@@ -155,7 +185,7 @@ self.onmessage = async ({data}) => {
             postMessage({type: "processed", result, boost:data.boost, time:data.time});
         }
     } catch (error) {
-        postMessage({type:"error", build:workerBuild, stage, failedFile, failedPosition, recoveryMode, name:error?.name || "Error",
+        postMessage({type:"error", build:workerBuild, stage, failedFile, failedPosition, recoveryMode, readInfo, transfer, name:error?.name || "Error",
             message:error?.message || String(error)});
     }
 };

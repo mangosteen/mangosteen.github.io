@@ -1,6 +1,6 @@
 import { InputGain } from "./input-gain.mjs";
 import { PcmQueue } from "./pcm-queue.mjs";
-import { engineError, openEngine } from "./engine-client.mjs?api=3";
+import { engineError, openEngine } from "./engine-client.mjs?api=4";
 
 async function resumeAudio(ctx, signal) {
     if (ctx.state === "running" || signal.aborted) return;
@@ -54,7 +54,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         }
         if (!track || track.readyState === "ended") throw disconnected();
         const input = track.getSettings();
-        onInput?.(input.echoCancellation ?? null);
+        onInput?.(input.echoCancellation === undefined ? null : input.echoCancellation);
         enter("audio");
         await resumeAudio(ctx, signal);
         if (signal.aborted) return;
@@ -69,15 +69,19 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         worker = await openEngine(files, ctx.sampleRate, channels, libraries, signal, build, recovery,
             phase => onStage("worker:" + phase, ctx.state));
         if (signal.aborted) { close(); return; }
+        if (worker.recoveryDetail) onStage("recovered", worker.recoveryDetail);
         worker.postMessage({type:"configure", settings});
         if (track.readyState === "ended") throw disconnected();
         enter("samples");
         const source = ctx.createMediaStreamSource(stream);
         node = new AudioWorkletNode(ctx, "capture-pcm", {channelCount:channels, channelCountMode:"explicit", processorOptions:{channels}});
+        let lastTick = performance.now(), tickDelay = 0;
         const interrupted = message => {
+            if (signal.aborted) return;
             const error = new DOMException(message, "AbortError");
             error.audioDetail = " state=" + ctx.state + " track=" + track?.readyState
-                + " muted=" + track?.muted + " gapMs=" + Math.round(performance.now() - lastSample);
+                + " muted=" + track?.muted + " gapMs=" + Math.round(performance.now() - lastSample)
+                + " lagMs=" + tickDelay + " busy=" + busy + " queued=" + pending.length;
             onError(error);
         };
         node.onprocessorerror = () => interrupted("麦克风采样器中断");
@@ -97,6 +101,10 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         let resuming = false;
         watchdog = setInterval(async () => {
             if (signal.aborted || document.hidden || resuming) return;
+            const now = performance.now();
+            tickDelay = Math.max(0, Math.round(now - lastTick - 2000));
+            lastTick = now;
+            if (track.readyState === "ended") return onError(disconnected());
             if (ctx.state === "running") {
                 if (performance.now() - lastSample >= 10000) interrupted("麦克风采样中断");
                 return;
@@ -128,7 +136,7 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             if (data.type === "error") return onError(engineError(data));
             busy = false;
             // Successful processing does not require a programme match.
-            stableAt ??= performance.now() + 10000;
+            if (stableAt === undefined) stableAt = performance.now() + 10000;
             if (stableAt && performance.now() >= stableAt) {
                 stableAt = 0;
                 onStage("stable", ctx.state);
@@ -144,7 +152,12 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
                 stamp:performance.now() - Math.max(0, ctx.currentTime - data.time) * 1000});
             send();
         };
-        worker.onerror = onError;
+        worker.onerror = event => {
+            if (signal.aborted) return;
+            const error = Error("识别线程异常");
+            error.audioDetail = " stage=" + stage + " line=" + (event.lineno || 0);
+            onError(error);
+        };
         worker.onmessageerror = () => interrupted("引擎消息解码失败");
         track.onended = () => onError(disconnected());
     } catch (error) {
@@ -152,9 +165,11 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         close();
         if (error.name === "AbortError" && !error.audioPaused && !error.inputDisconnected && !signal.aborted) {
             const failure = new DOMException("识别启动中止（" + stage + "）", "AbortError");
-            failure.audioDetail = " state=" + state;
+            failure.audioDetail = " state=" + state + " stage=" + stage;
             throw failure;
         }
+        if (!error.engineStage && !error.audioDetail && Object.isExtensible(error))
+            error.audioDetail = " stage=" + stage + " state=" + state;
         if (stage === "permission" && error.name === "NotFoundError")
             error.missingMicrophone = true;
         if (error instanceof TypeError && !error.engineStage)
