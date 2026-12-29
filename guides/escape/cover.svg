@@ -1,0 +1,10 @@
+<svg viewBox="0 0 704 300" xmlns="http://www.w3.org/2000/svg" font-size="24" font-weight="bold" fill="#fff9ee"><defs><pattern id="grid" width="154" height="112" patternUnits="userSpaceOnUse"><rect width="154" height="112" fill="#44465e"/><rect x="17" y="17" width="120" height="78" rx="7" fill="#24253b"/><path d="M25 86V25H129" stroke="#30314a" stroke-width="5" fill="none"/></pattern></defs>
+<rect width="704" height="300" rx="16" fill="url(#grid)"/>
+<path d="M57 224H668" stroke="#ff7886" stroke-width="5" stroke-dasharray="13 8"/><path fill="#ff7886" d="M648 208L680 224L648 240Z"/>
+<path fill="#f96579" opacity=".27" d="M55 224L267 164V284Z"/>
+<path d="M140 224H308V112H462V56H562" stroke="#75f9de" stroke-width="9" stroke-linejoin="round" fill="none"/>
+<path fill="#75f9de" d="M294 177L308 150L322 177Z M375 98L402 112L375 126Z M539 41L568 56L539 71Z"/>
+<g transform="translate(25 208)"><rect width="64" height="32" rx="11" fill="#f2ecda"/><rect x="11" y="4" width="42" height="24" rx="6" fill="#18192a"/><path fill="#ff4264" d="M25 2H36V16H25Z"/><path fill="#5fbdff" d="M25 16H36V30H25Z"/></g>
+<rect x="578" y="20" width="102" height="72" rx="9" fill="#296e7a"/><text x="615" y="69" font-size="40">P</text>
+<text x="25" y="65" fill="#75f9de">推荐路线</text><text x="169" y="178">① 拐进背街</text><text x="323" y="66">② 再转弯</text><text x="485" y="172">③ 进停车楼</text>
+<text x="32" y="275">追兵</text><text x="340" y="277" fill="#ff9b9c">沿主路直行，容易一直被看见</text></svg>
