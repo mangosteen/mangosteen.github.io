@@ -95,11 +95,16 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
             error.restart = allowRestart && !retried && offset <= 4 * 1024 * 1024;
             return error;
         }
+        let lastAttemptOffset = 0, stalls = 0;
         async function resume() {
             reader.cancel().catch(() => {});
-            // Share one retry budget across all interruptions in this transfer.
-            while (attempts < 3) {
-                const delay = 1000 * 2 ** attempts++;
+            // Allow a longer transfer to recover again only after meaningful progress.
+            if (offset - lastAttemptOffset >= 4 * 1024 * 1024) stalls = 0;
+            lastAttemptOffset = offset;
+            while (attempts < 6 && stalls < 3) {
+                attempts++;
+                onProgress?.(offset, total, attempts);
+                const delay = 1000 * 2 ** stalls++;
                 await new Promise(resolve => setTimeout(resolve, delay));
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), 30000);
@@ -126,7 +131,8 @@ async function receiveArchive(url, root, name, onProgress, checks, retried = fal
                 reader = next.body.getReader();
                 return;
             }
-            throw interrupted("续传重试已用尽", true);
+            throw interrupted("已下载 " + Math.floor(offset / total * 100) +
+                "%，续传失败，请切换稳定网络", true);
         }
         async function read() {
             for (;;) {
@@ -220,7 +226,8 @@ function checkBaseEntries(entries, files) {
     for (const file of files) {
         if (!entries.has(file.path)) {
             if (entries.has("dct.entries.bin"))
-                throw Error("这是警用包，请在警用电台区域导入。基础包请选择完整的 base.zip");
+                throw Object.assign(Error("这是警用包，请在警用电台区域导入。基础包请选择完整的 base.zip"),
+                    {name:"WrongPackError"});
             if ([...entries.keys()].some(key => key.endsWith("/" + file.path)))
                 throw Error("基础包 ZIP 多了一层目录，请选择未经解压或重新打包的原始 ZIP");
             throw Error("基础包 ZIP 缺少 " + file.path + "，请选择完整的 base.zip");

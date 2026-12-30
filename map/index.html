@@ -22,7 +22,12 @@
     <script>
       window.addEventListener("error", function (event) {
         var entry = document.getElementById("mapEntry");
-        if (event.target !== entry) return;
+        if (entry && event.filename === entry.src && event.error && event.error.name === "SyntaxError") {
+          var status = document.querySelector("#mapIntro [role=status]");
+          if (status) status.textContent = "当前浏览器无法解析地图脚本，请使用新版系统浏览器打开。";
+          return;
+        }
+        if (!entry || event.target !== entry) return;
         if (!entry.dataset.retried && navigator.onLine) {
           var retry = document.createElement("script");
           retry.id = entry.id;
@@ -37,10 +42,14 @@
         if (message) message.textContent = "地图加载失败，请检查网络后刷新，或在系统浏览器中打开。";
       }, true);
     </script>
-    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=1a7ff5a639"></script>
+    <script id="mapEntry" type="module" crossorigin src="./assets/index-CSa4gnto.js?v=7a59eb1ade"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DZzE_B7Y.css">
     <link rel="stylesheet" href="../tabs.css">
     <style>
+      #mapLanguage { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%);
+        z-index: 20; width: max-content; max-width: 90%; padding: .6rem 1rem;
+        background: #222; color: white; border-radius: .5rem; }
+      #mapLanguage button { margin-left: .5rem; color: inherit; background: transparent; cursor: pointer; }
       #mapIntro { max-width: 40rem; max-height: 100%; margin: auto; padding: 1.25rem; overflow: auto; }
       #mapGuide { padding: 0 .5rem; font-size: .875rem; line-height: 1.6; }
       #mapGuide summary { cursor: pointer; padding: .6rem 0; font-weight: 600; }
@@ -58,6 +67,7 @@
     <a href="../guides/">必备攻略</a><a href="../save-editor/">游戏修改</a><a href="../rankings/">排行榜</a>
   </nav>
 </header>
+    <aside id="mapLanguage" role="status" hidden>中文译文暂时无法加载，地图先显示原文。联网后可刷新重试。<button type="button">知道了</button></aside>
     <div id="app">
       <section id="mapIntro">
         <h1>GTA6 收藏品互动地图</h1>

@@ -7,7 +7,7 @@ import { ForegroundSession } from "./foreground.mjs";
 import { currentLines, playbackAfterMatch } from "./timeline.mjs";
 import { capture } from "./capture.mjs?api=4";
 const el = id => document.getElementById(id);
-const appVersion = "b42d17a3ed";
+const appVersion = "8c0e74dff7";
 el("appVersion").textContent = appVersion;
 const status = text => el("status").textContent = text;
 status("检查基础包…");
@@ -232,7 +232,7 @@ function render(value) {
 setInterval(() => { if (result?.track && !document.hidden) paint(); }, 100);
 el("language").onchange = () => { localStorage.setItem("language", el("language").value); paint(); };
 let retryTimer, retryCount = 0, manualResume = false;
-let waitingForInput = false;
+let waitingForInput = false, inputTimer;
 let baseManifest, policeManifest, reopenFiles = false;
 let failedRead, recoveryFrom;
 async function readFiles(signal) {
@@ -251,13 +251,17 @@ async function readFiles(signal) {
     if (!signal.aborted && base === baseManifest && police === policeManifest) {
         files = fresh;
         reopenFiles = false;
-        failedRead = undefined;
     }
     return {files:fresh, recovery};
 }
 function cancelRetry() {
+    clearTimeout(inputTimer);
     clearTimeout(retryTimer);
     retryTimer = undefined;
+}
+function showVersionConflict() {
+    el("versionNotice").hidden = false;
+    checkEngineUpdate();
 }
 let versionCheckRequested = false;
 function checkEngineUpdate() {
@@ -275,17 +279,24 @@ function checkEngineUpdate() {
     if (navigator.onLine) update();
     else window.addEventListener("online", update, {once:true});
 }
+function rememberRead(previous, file, position = 0) {
+    if (!file) return;
+    const recent = previous?.file === file ? [previous.position, ...previous.recent] : [];
+    return {file, position, recent:recent.filter(at => Math.abs(at - position) >= 4194304).slice(0, 2)};
+}
 function showError(error, startupId) {
     const id = startupId || error.startupId;
-    recoveryFrom = id || crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
+    const denied = error.name === "NotAllowedError";
+    recoveryFrom = denied && id ? id : crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
     const pack = error.failedFile?.startsWith("police/") ? policeManifest : baseManifest;
     const entry = error.failedFile && pack?.files.find(file => file.path === error.failedFile);
-    const detail = (id ? " start=" + id : " fault=" + recoveryFrom) + (error.readDetail || "")
+    const detail = " fault=" + recoveryFrom + (id ? " start=" + id : "")
         + (entry ? " store=" + (entry.indexed ? "idb" : "opfs") : "")
+        + (error.readDetail || "")
         + (error.timing || "") + (error.audioDetail || "");
-    if (error.name !== "NotAllowedError") window.reportAppError?.("recognition", {
+    if (!denied || !id) window.reportAppError?.("recognition", {
         name:error.name, stack:error.stack,
-        message:(error.message || "识别异常").slice(0, 60) + " retry=" + retryCount
+        message:(denied ? "麦克风未获授权" : (error.message || "识别异常").slice(0, 60)) + " retry=" + retryCount
             + " hidden=" + document.hidden + detail
             + (error.name === "EngineVersionError" ? " controlled=" + !!navigator.serviceWorker?.controller : "")
     });
@@ -294,24 +305,25 @@ function showError(error, startupId) {
     waitingForInput = Boolean(error.missingMicrophone || error.inputDisconnected);
     if (error.name === "NotAllowedError") localStorage.setItem("micDenied", "yes");
     render(null);
-    const readFailure = !waitingForInput && ["NotReadableError", "NotFoundError"].includes(error.name);
+    const readFailure = !waitingForInput && !error.inputFailure &&
+        ["NotReadableError", "NotFoundError"].includes(error.name);
     const nativeFailure = error.name === "NativeEngineError";
     if ((readFailure || nativeFailure) && error.engineStage) {
         reopenFiles = true;
-        failedRead = error.failedFile
-            ? {file:error.failedFile, position:error.failedPosition} : undefined;
+        failedRead = rememberRead(failedRead, error.failedFile, error.failedPosition);
     }
     const engineTimeout = error.engineStage && error.name === "TimeoutError";
     const recoverable = engineTimeout || waitingForInput || readFailure || nativeFailure
         || error.name === "AbortError";
-    const reason = error.missingMicrophone
-        ? "未找到麦克风，请检查输入设备" : error.message;
-    if (waitingForInput && (error.missingMicrophone || retryCount > 0) &&
+    const reason = error.missingMicrophone ? "未找到麦克风，请检查系统输入设备"
+        : error.inputDisconnected ? "麦克风已断开，请检查系统默认输入" : error.message;
+    if (waitingForInput && retryCount < 3 &&
         typeof navigator.mediaDevices?.addEventListener === "function" &&
         "ondevicechange" in navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
         manualResume = true;
         el("toggle").textContent = "停止识别";
-        status(reason + "。连接麦克风后将自动重试，也可停止后重新开始。");
+        status(reason + "。重新连接后会自动重试，也可停止后重新开始。");
+        if (error.inputDisconnected && retryCount === 0) scheduleInputCheck();
         return;
     }
     if (error.audioPaused) {
@@ -328,13 +340,16 @@ function showError(error, startupId) {
         retryCount++;
         return;
     }
-    if (error.name === "EngineVersionError") checkEngineUpdate();
-    manualResume = recoverable || error.name === "EngineVersionError";
+    if (error.name === "EngineVersionError") showVersionConflict();
+    manualResume = recoverable || error.inputFailure || error.name === "EngineVersionError";
     waitingForInput = false;
     el("toggle").textContent = "点按恢复";
     if (recoverable) {
-        status(nativeFailure ? reason : reopenFiles ?
-            "读取识别库失败，请点按恢复或检查资源包" : reason + "，请点按恢复");
+        status(nativeFailure ? reason : readFailure && reopenFiles ?
+            (error.failedFile?.startsWith("police/") || error.readDetail?.includes("pack=police")
+                ? "警用包读取失败，请关闭警用识别或重新导入 police.zip"
+                : "识别库读取失败，请点按恢复。若仍失败，请在基础字幕包中选择“检查更新并修复”")
+            : reason + "，请点按恢复");
         return;
     }
     status(error.name === "NotAllowedError" ? "麦克风未获授权，请在浏览器的网站设置中允许后恢复。" : error.message);
@@ -351,17 +366,22 @@ function traceVoiceStartup(signal) {
     const start = performance.now();
     const elapsed = () => Math.round(performance.now() - start);
     const stages = [acoustic() ? "mic" : "wired"];
-    let done = false, lastState, phase, phaseAt;
+    let done = false, observedTimeout = false, lastState, phase, phaseAt;
     function report(name, error) {
         if (done) return;
         const reason = error?.name ? error.name + (error.audioDetail || "") : (name === "stopped" ?
             (document.hidden ? "hidden" : enabled() ? "session" : "user") : "");
         const detail = phase ? phase + ":" + (elapsed() - phaseAt) + "ms" : "";
+        // Keep slow outcomes identifiable even if the observation hit the reporting limit.
+        const slow = observedTimeout && name !== "timeout" ? " slow=1" : "";
         window.reportAppError?.("voice-startup", {
-            name, message:[id, elapsed() + "ms", reason, detail, ...stages].join(" ")
+            name, message:[id, elapsed() + "ms", reason + slow, detail, ...stages].join(" ")
         });
     }
-    const timer = setTimeout(() => report("timeout"), 10000);
+    const timer = setTimeout(() => {
+        observedTimeout = true;
+        report("timeout");
+    }, 10000);
     function finish(name, error) {
         if (done) return;
         clearTimeout(timer);
@@ -422,7 +442,15 @@ const session = new ForegroundSession({
             scope.samples(pcm, channels);
             diagnosis.samples(pcm, channels);
         }, diagnosis, (stage, state) => {
+            if (signal.aborted) return;
             if (stage === "recovered") { recovered = state; return; }
+            if (stage === "permission") status("请在浏览器提示中允许使用麦克风…");
+            if (stage === "basic-audio") status("正在尝试系统默认录音设置…");
+            if (stage === "audio") status("正在启动音频…");
+            if (stage === "engine") status("正在打开本地识别库…");
+            if (stage.startsWith("worker:")) status("正在" + stage.slice(7) + "，请保持页面在前台…");
+            if (stage === "samples") status("正在等待麦克风采样…");
+            if (stage === "first-frame") status("已收到音频，正在识别…");
             trace?.stage(stage, state);
             if (stage === "stable") {
                 if (retryCount || previousFault || recovered) window.reportAppError?.("recognition-recovery", {
@@ -439,7 +467,7 @@ const session = new ForegroundSession({
             if (voiceLab) diagnosis.event("voice-input", {mode:voiceInput.value, echoCancellation});
         }).catch(error => {
             trace?.finish("failed", error);
-            if (trace && error instanceof Error && Object.isExtensible(error)) error.startupId = trace.id;
+            if (trace && error && Object.isExtensible(error)) error.startupId = trace.id;
             throw error;
         });
     }
@@ -452,6 +480,7 @@ async function sync() {
         return session.update(false, false);
     }
     if (manualResume) {
+        if (waitingForInput) scheduleInputCheck();
         el("toggle").textContent = waitingForInput ? "停止识别" : "点按恢复";
         return;
     }
@@ -474,15 +503,23 @@ el("toggle").onclick = async () => {
         await sync();
     }
 };
-navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
-    if (!waitingForInput || !enabled() || !navigator.mediaDevices.enumerateDevices) return;
-    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-    if (!waitingForInput || !enabled() || !devices.some(d => d.kind === "audioinput")) return;
-    waitingForInput = false;
-    manualResume = false;
-    retryCount = 0;
-    await sync();
-});
+function scheduleInputCheck() {
+    if (!waitingForInput || document.hidden || !enabled()) return;
+    clearTimeout(inputTimer);
+    inputTimer = setTimeout(async () => {
+        const fault = recoveryFrom;
+        if (!waitingForInput || document.hidden || !enabled()) return;
+        let devices;
+        try { devices = await navigator.mediaDevices.enumerateDevices(); }
+        catch { return; }
+        if (fault !== recoveryFrom || !waitingForInput || document.hidden || !enabled() ||
+            !devices.some(d => d.kind === "audioinput")) return;
+        waitingForInput = manualResume = false;
+        retryCount++;
+        await sync();
+    }, 750);
+}
+navigator.mediaDevices?.addEventListener?.("devicechange", scheduleInputCheck);
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
     if (active && files) reopenFiles = true;
@@ -552,8 +589,10 @@ async function refresh() {
     el("install").textContent = files ? "检查更新并修复" :
         localStorage.getItem("baseDownload") ? "继续安装基础包" : "安装基础包";
     status(files ? "识别已停止" : "请先安装基础字幕包");
-    if (files && localStorage.getItem("micDenied") === "yes")
-        showError(new DOMException("麦克风未获授权", "NotAllowedError"));
+    if (files && localStorage.getItem("micDenied") === "yes") {
+        el("toggle").textContent = "点按恢复";
+        status("麦克风未获授权，请在浏览器的网站设置中允许后恢复。");
+    }
     offlineStatus();
     await sync();
     if (files) cleanupRetired().catch(() => {});
@@ -598,7 +637,10 @@ function installBase(file) {
                 + " controlled=" + !!navigator.serviceWorker?.controller
                 + " line=" + (event.lineno || 0) + " col=" + (event.colno || 0)
         });
-        status("基础包组件加载失败，请检查网络或切换浏览器后重试");
+        const message = "基础包组件加载失败，请联网刷新后重试，或切换到新版系统浏览器。";
+        el("baseNotice").textContent = message;
+        el("baseNotice").hidden = false;
+        status(message);
     }
     try { worker = new Worker("./install-worker.mjs?api=4", {type:"module"}); }
     catch (error) { return failed(error, "construct"); }
@@ -626,10 +668,12 @@ function installBase(file) {
             window.reportAppError?.("base-install", {name:data.name, stack:data.stack,
                 message:"source=" + (file ? "import" : "download") + " controlled="
                     + !!navigator.serviceWorker?.controller + " " + message});
-            if (data.name === "EngineVersionError") checkEngineUpdate();
+            if (data.name === "EngineVersionError") showVersionConflict();
             if (data.stopDownload || data.name === "EngineVersionError")
                 localStorage.removeItem("baseDownload");
             finish();
+            if (!file && !files && localStorage.getItem("baseDownload"))
+                el("install").textContent = "继续安装基础包";
             el("baseNotice").textContent = data.error;
             el("baseNotice").hidden = false;
             status(data.error);
@@ -645,63 +689,87 @@ el("importBase").onchange = e => {
     if (file) installBase(file);
     e.target.value = "";
 };
+let checkingShell = false;
 if ("serviceWorker" in navigator) {
+    el("retryShell")?.addEventListener("click", () => registerShell(false));
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+        shellReady = false;
+        offlineStatus();
+        if (!checkingShell) registerShell(false);
+    });
     registerShell(true);
 }
-function registerShell(canRetry) {
-    let stage = "注册", reused = false;
+async function shellDeadline(promise, ms) {
+    let timer;
+    try {
+        return await Promise.race([promise, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new DOMException("离线服务超时", "TimeoutError")), ms);
+        })]);
+    } finally { clearTimeout(timer); }
+}
+async function registerShell(canRetry) {
+    if (checkingShell || shellReady) return;
+    checkingShell = true;
+    const button = el("retryShell");
+    const noticeText = el("shellNotice");
+    noticeText.hidden = true;
+    if (button) button.hidden = true;
     const service = navigator.serviceWorker;
-    // A failed update must not hide a working offline shell from the previous visit.
-    service.register("./sw.js", {updateViaCache:"none"}).catch(async error => {
-        const existing = await service.getRegistration().catch(() => null);
-        if (!existing?.active) throw error;
-        reused = true;
-        window.reportAppError?.("service-worker", {name:error.name,
-            message:"更新注册失败，继续使用已安装版本 controlled=" + !!service.controller});
-        return existing;
-    }).then(reg => {
-        stage = "等待就绪";
-        const notice = () => { if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。"; };
+    let stage = "注册", reg, channel, reused = false;
+    try {
+        try {
+            reg = await shellDeadline(service.register("./sw.js", {updateViaCache:"none"}), 60000);
+        } catch (error) {
+            reg = await shellDeadline(service.getRegistration(), 10000).catch(() => null);
+            if (!reg?.active) throw error;
+            reused = true;
+            window.reportAppError?.("service-worker", {name:error.name,
+                message:"更新注册失败，继续使用已安装版本 controlled=" + !!service.controller});
+        }
+        const notice = () => {
+            if (reg.waiting) el("progress").textContent = "应用更新已就绪，关闭所有字幕页面后重开。";
+        };
         notice();
         reg.onupdatefound = () => reg.installing?.addEventListener("statechange", notice);
-        const pending = setTimeout(() => {
-            window.reportAppError?.("service-worker", {name:"TimeoutError",
-                message:"等待离线服务就绪超过60秒 installing=" + !!reg.installing
-                    + " waiting=" + !!reg.waiting + " active=" + !!reg.active});
-        }, 60000);
-        return service.ready.finally(() => clearTimeout(pending));
-    })
-        .then(reg => {
-            stage = "检查离线资源";
-            const channel = new MessageChannel();
-            const timeout = setTimeout(() => {
-                channel.port1.close();
-                window.reportAppError?.("service-worker", {name:"TimeoutError",
-                    message:"离线资源检查超时 controlled=" + !!service.controller});
-                offlineStatus();
-            }, 10000);
-            channel.port1.onmessage = event => {
-                clearTimeout(timeout);
-                shellReady = event.data === true;
-                if (shellReady && !canRetry && !reused)
-                    window.reportAppError?.("service-worker-recovery", "重新注册成功，离线资源齐全");
-                if (!shellReady) window.reportAppError?.("service-worker", "离线资源不完整");
-                offlineStatus(); channel.port1.close();
-            };
-            reg.active?.postMessage("check-shell", [channel.port2]);
-        }).catch(error => {
-            const failure = Error(stage + "失败");
-            failure.name = error?.name || "Error";
-            window.reportAppError?.("service-worker", {
-                name:failure.name, message:failure.message + " retry=" + !canRetry
-                    + " controlled=" + !!service.controller + " existing=" + reused
-            });
-            if (canRetry && stage === "注册" && failure.name !== "SecurityError") {
-                if (navigator.onLine) setTimeout(() => registerShell(false), 3000);
-                else window.addEventListener("online", () => registerShell(false), {once:true});
-            }
-            offlineStatus();
+        stage = "等待就绪";
+        reg = await shellDeadline(service.ready, 60000);
+        stage = "检查离线资源";
+        channel = new MessageChannel();
+        const result = new Promise(resolve => {
+            channel.port1.onmessage = event => resolve(event.data === true);
         });
+        const checkedWorker = reg.active;
+        checkedWorker.postMessage("check-shell", [channel.port2]);
+        if (!await shellDeadline(result, 10000))
+            throw Object.assign(Error("离线资源不完整"), {name:"IncompleteShellError"});
+        if (reg.active !== checkedWorker)
+            throw Object.assign(Error("离线服务已切换"), {name:"ControllerChangedError"});
+        shellReady = true;
+        if (!canRetry && !reused)
+            window.reportAppError?.("service-worker-recovery", "重新检查成功，离线资源齐全");
+    } catch (error) {
+        const name = error?.name || "Error";
+        const state = reg ? " installing=" + !!reg.installing + " waiting=" + !!reg.waiting
+            + " active=" + !!reg.active + " state=" + (reg.installing?.state || "none") : "";
+        window.reportAppError?.("service-worker", {name,
+            message:stage + (name === "TimeoutError" ? "超时" : "失败") + state
+                + " retry=" + !canRetry + " controlled=" + !!service.controller});
+        const reason = name === "SecurityError" ? "浏览器限制了离线存储，请检查网站权限或切换到普通浏览窗口"
+            : name === "IncompleteShellError" ? "离线资源不完整，请联网后重试"
+            : (stage === "检查离线资源" ? stage : "离线服务" + stage)
+                + (name === "TimeoutError" ? "超时" : "失败") + "，请保持联网并重试";
+        noticeText.textContent = reason + "。准备完成前请勿断网。";
+        noticeText.hidden = false;
+        if (button) button.hidden = false;
+        if (canRetry && name !== "SecurityError") {
+            if (navigator.onLine) setTimeout(() => registerShell(false), 3000);
+            else window.addEventListener("online", () => registerShell(false), {once:true});
+        }
+    } finally {
+        channel?.port1.close();
+        checkingShell = false;
+        offlineStatus();
+    }
 }
 async function readPoliceSlice(file, start, end) {
     const slice = file.slice(start, end);
@@ -761,7 +829,7 @@ function managePolice(command) {
         if (data.status) { el("policeStatus").textContent = data.status; return; }
         finish();
         if (data.error) {
-            if (data.name === "EngineVersionError") checkEngineUpdate();
+            if (data.name === "EngineVersionError") showVersionConflict();
             const action = command.file ? "import" : "remove";
             if (data.error !== "已暂停")
                 window.reportAppError?.("police-" + action, {
@@ -804,12 +872,20 @@ const requirements = [
 ];
 const missing = requirements.filter(([ok]) => !ok).map(([,name]) => name);
 if (missing.length) {
-    window.reportAppError?.("unsupported", missing.join("、")
+    const capability = missing.length > 1 ? "MultipleMissing" :
+        !window.isSecureContext ? "MissingSecureContext" :
+        !navigator.locks?.request ? "MissingLocks" : !window.indexedDB ? "MissingIndexedDB" :
+        !navigator.mediaDevices?.getUserMedia ? "MissingMedia" : !window.AudioWorkletNode ? "MissingWorklet" :
+        !window.WebAssembly ? "MissingWasm" : "MissingWorker";
+    window.reportAppError?.("unsupported", {name:capability, message:missing.join("、")
         + " media=" + !!navigator.mediaDevices?.getUserMedia + " worklet=" + !!window.AudioWorkletNode
-        + " wasm=" + !!window.WebAssembly + " worker=" + !!window.Worker);
+        + " wasm=" + !!window.WebAssembly + " worker=" + !!window.Worker});
     el("install").disabled = el("importBase").disabled = true;
     const advice = missing.length === 1 && !navigator.locks?.request
         ? "无法保证多个页面安全安装，请复制网址到新版系统浏览器打开"
+        : !window.WebAssembly ? "此环境无法运行本地识别，请复制网址到支持 WebAssembly 的系统浏览器"
+        : !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode
+        ? "请复制网址到新版 Safari、Chrome 或 Edge 打开，并允许麦克风访问"
         : "请在新版系统浏览器中打开";
     status("当前浏览器缺少：" + missing.join("、") + "。" + advice);
     el("copyPage").hidden = false;

@@ -109,6 +109,7 @@
   <a class="intro-action" href="./voice/#basePacks">查看基础字幕包 <span aria-hidden="true">↓</span></a>
 </div>
 <div id="lines"><p id="previous"></p><p id="subtitle"></p><p id="source"></p><p id="next"></p></div></section>
+<p id="versionNotice" role="alert" hidden>页面与识别引擎版本不一致。请等待安装或导入结束，关闭所有电台字幕和同声传译页面，再联网重新打开。无需删除已安装的资源包。</p>
 <nav class="recognition-controls"><button id="toggle" disabled>开始识别</button>
 <button id="enterFullscreen" aria-haspopup="dialog" aria-describedby="fullscreenHint">全屏字幕</button>
 <small id="fullscreenHint">轻点画面或按 Esc 退出全屏</small>
@@ -146,6 +147,8 @@
 <p>正常点击安装基础包，等待5分钟加载完成之后即可使用。如果无法完成加载，再手动下载 基础包ZIP 手动导入后使用。仍有问题走上方反馈问题。</p>
 <p>已安装旧版基础包的设备可点击“检查更新并修复”下载电台增量。</p>
 <button id="install">安装基础包</button> <output id="progress"></output>
+<p id="shellNotice" role="status" hidden></p>
+<button id="retryShell" type="button" hidden>重试准备离线资源</button>
 <button id="copyPage" type="button" hidden>复制网址，在系统浏览器中打开</button>
 <p id="baseNotice" role="status" hidden></p>
 <p><a href="https://github.com/mangosteen/mangosteen.github.io/releases/download/packs-v2.2.5.2/base.zip">下载新版完整基础包 ZIP(无法自动安装使用)</a></p>
@@ -167,7 +170,7 @@
 <p>麦克风采音时，设备会尝试消除回声。游戏原声较弱时会降低下一句的朗读音量。暂时没有新匹配时，字幕和朗读会沿当前节目的时间线继续。若朗读影响识别，可改用手柄分线，让游戏原声直接进入设备。</p>
 <p>想安静地看字幕，可以<a href="./">返回普通字幕</a>。两个页面共用本机已安装的字幕包。</p>
 </section><section>
-<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="b42d17a3ed"></code></small>
+<button id="scopeToggle" aria-controls="scopePanel" aria-expanded="false">Debug</button> <small>网页版本 <code id="appVersion" data-build="8c0e74dff7"></code></small>
 <div id="scopePanel" hidden><h2>麦克风输入波形</h2>
 <p>在线时，本站用 localStorage 保存随机访客标识（自生成起 365 天有效），将该标识、功能分区、版本和访问或广告展示事件发送到 ioctl.top，统计每日独立访客和广告展示次数。清除站点数据可重置标识。在线时，本站会将错误摘要（含安装失败步骤和可用存储配额区间）、代码位置、页面路径、版本和浏览器信息发送到 ioctl.top，用于排查故障。同传启动时还会上报临时会话编号、输入模式、各阶段耗时、音频状态和启动结果，不含录音或字幕内容。服务端会记录 IP 地址，错误摘要会交由第三方 AI 服务分析。</p>
 <canvas id="scopeCanvas" width="512" height="100" aria-label="最近的麦克风输入波形"></canvas>
@@ -188,6 +191,9 @@ var startupTimer = setTimeout(function () {
 window.addEventListener("DOMContentLoaded", function () {
     clearTimeout(startupTimer);
     if (document.getElementById("appVersion").textContent) return;
+    var copy = document.getElementById("copyPage");
+    copy.hidden = false;
+    copy.onclick = function () { window.prompt("请复制网址，在新版系统浏览器中打开", location.origin + location.pathname); };
     var supported = "noModule" in document.createElement("script") &&
         !!(window.AudioWorkletNode && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     document.getElementById("status").textContent = supported

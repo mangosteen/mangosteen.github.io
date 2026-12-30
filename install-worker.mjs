@@ -29,20 +29,27 @@ async function install(archive, root, build) {
     if (manifest.format !== 1 || !libraryIds.every(id => ["subtitles.sqlite", "fp_index.bin"]
         .every(name => manifest.files.some(f => f.path === id + "/" + name))))
         throw Error("资源包格式不兼容");
-    // The unversioned manifest is also the existing mirror availability switch.
-    if (!archive && self.location.hostname === "mangosteen.github.io") {
-        await requestManifest("https://ioctl.top/base/manifest.json");
-        const mirror = await requestManifest("https://ioctl.top/base/v2.2.5.2/manifest.json");
-        if (mirror.manifest.version !== manifest.version || mirror.manifest.format !== manifest.format)
-            throw Error("镜像基础包版本不匹配，请下载 GitHub 完整基础包后导入。");
-        url = mirror.url;
-    }
-    let chunkBase = url;
-    if (manifest.manifestUrl && !archive) {
-        const {manifest: remote, url: mirrorUrl} = await requestManifest(manifest.manifestUrl);
-        if (remote.version !== manifest.version || remote.format !== manifest.format)
-            throw Error("镜像基础包版本不匹配，请导入本地基础包");
-        chunkBase = mirrorUrl;
+    // Retry verification of complete local files even when the mirror is down.
+    let chunkBase;
+    async function prepareDownload() {
+        context.stage = "manifest";
+        postMessage({status:"正在连接下载源并核对基础包版本…"});
+        // The unversioned manifest is also the existing mirror availability switch.
+        if (self.location.hostname === "mangosteen.github.io") {
+            await requestManifest("https://ioctl.top/base/manifest.json");
+            const mirror = await requestManifest("https://ioctl.top/base/v2.2.5.2/manifest.json");
+            if (mirror.manifest.version !== manifest.version || mirror.manifest.format !== manifest.format)
+                throw Error("镜像基础包版本不匹配，请下载 GitHub 完整基础包后导入。");
+            url = mirror.url;
+        }
+        chunkBase = url;
+        if (manifest.manifestUrl) {
+            const {manifest: remote, url: mirrorUrl} = await requestManifest(manifest.manifestUrl);
+            if (remote.version !== manifest.version || remote.format !== manifest.format)
+                throw Error("镜像基础包版本不匹配，请导入本地基础包");
+            chunkBase = mirrorUrl;
+        }
+        context.stage = "load chunk";
     }
     let patchEntries, repairEntries;
     const total = manifest.files.reduce((sum, f) => sum + f.size, 0);
@@ -83,6 +90,7 @@ async function install(archive, root, build) {
                         if (await digest(bytes) === part.sha256) return bytes;
                     } catch (e) { if (!["NotFoundError", "SecurityError"].includes(e.name)) throw e; }
                 }
+                if (!archive && !chunkBase) await prepareDownload();
                 if (!archive && file.path.startsWith("radio/") && previous && manifest.radioUrl) {
                     if (manifest.patch?.version === previous.version && !repairEntries) {
                         postMessage({status:"正在应用电台增量补丁…"});
@@ -103,7 +111,13 @@ async function install(archive, root, build) {
                         postMessage({status:"正在下载基础包 ZIP…"});
                         let lastMiB = -1;
                         const archiveUrl = new URL(manifest.archiveUrl, url);
-                        const reportProgress = (received, total) => {
+                        const reportProgress = (received, total, retry) => {
+                            if (retry) {
+                                lastMiB = -1;
+                                postMessage({status:"下载中断，正在从 " + Math.floor(received / total * 100)
+                                    + "% 续传（第 " + retry + " 次）…"});
+                                return;
+                            }
                             const mib = Math.floor(received / 1048576);
                             if (mib === lastMiB) return;
                             lastMiB = mib;
@@ -135,6 +149,7 @@ async function install(archive, root, build) {
         }
     }
     context.stage = "verify engine";
+    postMessage({status:"正在验证识别引擎…"});
     // Reopen snapshots once, using the same recovery window as live recognition.
     async function verify(recovery) {
         const files = await getFiles(manifest);
@@ -172,6 +187,8 @@ self.onmessage = async ({data}) => {
         let message = error.message;
         if (error.name === "QuotaExceededError") message = "存储空间不足，请释放空间后重试";
         if (error.name === "UnknownError") message = "无法读写基础包，请检查浏览器存储权限和可用空间";
+        if (context.stage === "verify engine" && !data.file && error.name !== "EngineVersionError")
+            message += "。请联网后重试安装，已校验的分块可复用。";
         postMessage({...packFailure(error, context), stopDownload:error.stopDownload, error:message});
     }
 };

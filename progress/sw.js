@@ -87,7 +87,7 @@ self.addEventListener("fetch", (event) => {
 
 	// Hashed build assets never change under the same name.
 	if (url.pathname.startsWith("/_astro/")) {
-		event.respondWith(cacheFirst(request))
+		event.respondWith(cacheFirst(event))
 		return
 	}
 	// Pages: cached copy at once, refreshed in the background; a deploy shows on the next load.
@@ -95,29 +95,39 @@ self.addEventListener("fetch", (event) => {
 		event.respondWith(staleWhileRevalidate(event, url))
 		return
 	}
-	event.respondWith(cacheFirst(request))
+	event.respondWith(cacheFirst(event))
 })
 
-async function cacheFirst(request) {
-	const cached = await caches.open(CACHE).then(cache => cache.match(request)).catch(() => null)
-	if (cached) return cached
+async function cacheFirst(event) {
+	const { request } = event
 	const path = "/" + request.url.slice(self.registration.scope.length)
+	const data = path.startsWith("/data/") && CONTENT_ADDRESSED.test(path)
+	const lookup = caches.open(CACHE).then(cache => cache.match(request)).catch(() => null)
+	// On a slow cache, try the network but retain a late hit if the connection fails.
+	async function cachedWithin(ms) {
+		let timer
+		try {
+			return await Promise.race([lookup, new Promise(resolve => { timer = setTimeout(resolve, ms) })])
+		} finally { clearTimeout(timer) }
+	}
+	const hit = data && self.navigator.onLine !== false ? await cachedWithin(1500) : await lookup
+	if (hit) return hit
 	let response
 	try {
 		response = await fetch(request)
 	} catch (error) {
-		if (!path.startsWith("/data/") || !CONTENT_ADDRESSED.test(path) || request.signal.aborted)
+		if (!data || request.signal.aborted)
 			throw error
 		await new Promise(resolve => setTimeout(resolve, 1000))
+		const late = await cachedWithin(0)
+		if (late) return late
+		if (request.signal.aborted) throw error
 		response = await fetch(request, {cache: "reload"})
 	}
 	if (response.ok) {
-		try {
-			const cache = await caches.open(CACHE)
-			await cache.put(request, response.clone())
-		} catch {
-			// A full cache (QuotaExceededError) must not fail a response the network already gave us.
-		}
+		// Cache writes must not delay delivery of an already available response.
+		const copy = response.clone()
+		event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {}))
 	}
 	return response
 }

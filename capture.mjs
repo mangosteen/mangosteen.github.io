@@ -41,9 +41,21 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         // Ask to resume within the caller's user gesture when Safari requires one.
         ctx.resume().catch(() => {});
         enter("permission");
-        stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: {ideal:settings.mic === 3 ? 1 : 2},
+        const media = navigator.mediaDevices;
+        const audio = {
+            channelCount: {ideal:settings.mic === 3 ? 1 : 2},
             echoCancellation: settings.echoCancellation ? {ideal:true} : false,
-            noiseSuppression: false, autoGainControl: false}});
+            noiseSuppression: false, autoGainControl: false
+        };
+        try {
+            stream = await media.getUserMedia({audio});
+        } catch (error) {
+            // Only relax unsupported constraints. Never retry a denial or a closed session.
+            if (signal.aborted || !media?.getUserMedia ||
+                !(error instanceof TypeError || error.name === "OverconstrainedError")) throw error;
+            onStage("basic-audio", ctx.state);
+            stream = await media.getUserMedia({audio:true});
+        }
         if (signal.aborted) { close(); return; }
         const track = stream.getAudioTracks()[0];
         function disconnected() {
@@ -53,7 +65,8 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             return error;
         }
         if (!track || track.readyState === "ended") throw disconnected();
-        const input = track.getSettings();
+        track.onended = () => { if (!signal.aborted) onError(disconnected()); };
+        const input = track.getSettings?.() || {};
         onInput?.(input.echoCancellation === undefined ? null : input.echoCancellation);
         enter("audio");
         await resumeAudio(ctx, signal);
@@ -106,7 +119,8 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             lastTick = now;
             if (track.readyState === "ended") return onError(disconnected());
             if (ctx.state === "running") {
-                if (performance.now() - lastSample >= 10000) interrupted("麦克风采样中断");
+                if (performance.now() - lastSample >= 10000)
+                    interrupted(track.muted ? "麦克风已静音，请检查耳机连接或其他应用占用" : "麦克风采样中断");
                 return;
             }
             resuming = true;
@@ -159,7 +173,6 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             onError(error);
         };
         worker.onmessageerror = () => interrupted("引擎消息解码失败");
-        track.onended = () => onError(disconnected());
     } catch (error) {
         const state = ctx.state;
         close();
@@ -172,6 +185,17 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
             error.audioDetail = " stage=" + stage + " state=" + state;
         if (stage === "permission" && error.name === "NotFoundError")
             error.missingMicrophone = true;
+        if (stage === "permission" && (error instanceof TypeError ||
+            ["OverconstrainedError", "NotReadableError", "SecurityError"].includes(error.name))) {
+            const message = error.name === "NotReadableError"
+                ? "无法打开麦克风，请关闭占用录音的应用，检查系统输入设备后点按恢复"
+                : "无法申请麦克风，请检查系统和网站权限，或在新版系统浏览器中打开";
+            const failure = new Error(message);
+            failure.name = error.name;
+            failure.audioDetail = " stage=permission state=" + state;
+            failure.inputFailure = true;
+            throw failure;
+        }
         if (error instanceof TypeError && !error.engineStage)
             throw new TypeError("识别启动失败（" + stage + "）：" + error.message);
         throw error;

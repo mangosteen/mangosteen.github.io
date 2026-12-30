@@ -7,17 +7,28 @@ import { zipEntries } from "./zip.mjs?api=2";
 import { verifyPack } from "./engine-client.mjs?api=4";
 let busy = false, controller;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function checkPause() {
+    const {signal} = controller;
+    if (signal.aborted) throw signal.reason || new DOMException("已暂停", "AbortError");
+}
 async function yieldToAudio() {
-    while (busy) { controller.signal.throwIfAborted(); await sleep(100); }
-    controller.signal.throwIfAborted();
+    while (busy) { checkPause(); await sleep(100); }
+    checkPause();
 }
 // Keep the selected File in the page. Only transfer bounded slices to this worker.
 function localArchive(size, chunkSize) {
     function read(start, end) {
-        controller.signal.throwIfAborted();
+        checkPause();
         return new Promise((resolve, reject) => {
+            const {signal} = controller;
             const {port1, port2} = new MessageChannel();
+            function pause() {
+                port1.close();
+                reject(signal.reason || new DOMException("已暂停", "AbortError"));
+            }
+            signal.addEventListener("abort", pause, {once:true});
             port1.onmessage = ({data}) => {
+                signal.removeEventListener("abort", pause);
                 port1.close();
                 if (data.error) reject(Error(data.error));
                 else resolve(data.bytes);

@@ -62,7 +62,12 @@ export async function zipEntries(blob) {
         if (tail.getUint32(pos,true) === 0x06054b50 &&
             pos + 22 + tail.getUint16(pos + 20,true) === tail.byteLength) break;
     }
-    if (pos < 0) throw Error("ZIP 缺少中央目录，请确认下载完整并选择原始 ZIP 文件");
+    if (pos < 0) {
+        const error = Error("ZIP 缺少中央目录，请确认下载完整并选择原始 ZIP 文件");
+        error.name = "ZipDirectoryError";
+        error.readDetail = " size=" + (blob.size < 65557 ? "small" : blob.size < 1048576 ? "medium" : "large");
+        throw error;
+    }
     const count = tail.getUint16(pos + 10,true);
     if (tail.getUint32(pos + 4,true) || tail.getUint16(pos + 8,true) !== count)
         throw Error("不支持分卷 ZIP");

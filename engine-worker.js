@@ -1,5 +1,5 @@
 importScripts("engine.js");
-const workerBuild = "b42d17a3ed";
+const workerBuild = "8c0e74dff7";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
@@ -58,6 +58,7 @@ async function recoverReads(fs, files, recovery) {
     // Keep recovered bytes in the worker. Re-wrapping them in a Blob still uses FileReaderSync.
     const file = recovery && files[recovery.file];
     let bytes, tail, start = 0;
+    const recent = [];
     const block = 4 * 1024 * 1024;
     let method = "none";
     if (file) {
@@ -87,12 +88,24 @@ async function recoverReads(fs, files, recovery) {
         if (!bytes && file.size > block) {
             // Cover reads on either side of the failed position, including a block boundary.
             const position = recovery.position || 0;
-            start = Math.min(Math.max(0, position - block / 2), file.size - block);
+            // Keep the entire reported block even when the fault was near its end.
+            const blockStart = Math.floor(position / block) * block;
+            start = Math.min(Math.max(0, position - block / 2), blockStart, file.size - block);
             bytes = await load(start, start + block);
             if (bytes && start + block < file.size) {
                 const firstMethod = method;
                 tail = await load(start + block, Math.min(file.size, start + 2 * block));
                 method = firstMethod + "+" + method;
+            }
+            // Re-read older trouble spots from this snapshot, never reuse stale bytes.
+            for (const at of (recovery.recent || []).slice(0, 2)) {
+                if (!bytes || at < 0 || at >= file.size) continue;
+                if (at >= start && at < start + bytes.length + (tail?.length || 0)) continue;
+                const offset = Math.min(Math.max(0, at - block / 2), file.size - block);
+                const primaryMethod = method;
+                const data = await load(offset, offset + block);
+                method = primaryMethod;
+                if (data) recent.push({offset, data});
             }
         }
     }
@@ -100,6 +113,7 @@ async function recoverReads(fs, files, recovery) {
     if (recovery) recoveryMode = !bytes ? "reopen" : covered === file.size ? "full" : "block";
     if (recovery) readInfo = " target=" + Math.floor((recovery.position || 0) / block)
         + " load=" + method + " span=" + Math.ceil(covered / block);
+    if (recent.length) readInfo += " prev=" + recent.length;
     fs.stream_ops.read = function (stream, buffer, offset, length, position) {
         if (bytes && stream.node.contents === file && position >= start) {
             const count = Math.min(length, file.size - position);
@@ -112,6 +126,15 @@ async function recoverReads(fs, files, recovery) {
                     buffer.set(tail.subarray(next, next + count - first), offset + first);
                 }
                 return count;
+            }
+        }
+        if (stream.node.contents === file) {
+            for (const window of recent) {
+                const at = position - window.offset;
+                if (at >= 0 && at + length <= window.data.length) {
+                    buffer.set(window.data.subarray(at, at + length), offset);
+                    return length;
+                }
             }
         }
         try {

@@ -961,15 +961,18 @@ async function YI(path) {
     const timer = setTimeout(() => controller.abort(), translation ? 8000 : 20000);
     const locations = path === "data/locations.json";
     function validate(value) {
-        if (translation && (!value || typeof value !== "object" || Array.isArray(value)))
-            throw Error("译文格式错误");
+        if (translation) {
+            const rows = value && typeof value === "object" && !Array.isArray(value) && Object.values(value);
+            if (!rows || !rows.length || !rows.every(row => Array.isArray(row) && typeof row[0] === "string"))
+                throw Error("译文格式错误");
+        }
         if (locations && (!Array.isArray(value) || !value.length || !value.every(row =>
             row && typeof row.id === "string" && typeof row.name === "string" &&
             typeof row.kind === "string" && Number.isFinite(row.x) && Number.isFinite(row.y))))
             throw Error("地点数据格式错误");
         return value;
     }
-    async function saveLocations(value) {
+    async function saveMapData(value) {
         try {
             const scope = new URL("./", document.baseURI);
             const cache = await caches.open("map:" + scope.href);
@@ -977,11 +980,11 @@ async function YI(path) {
         } catch { /* Storage is optional when the network request succeeds. */ }
     }
     try {
-        const warmCache = locations && !(navigator.serviceWorker && navigator.serviceWorker.controller);
+        const warmCache = (locations || translation) && !(navigator.serviceWorker && navigator.serviceWorker.controller);
         const response = await fetch(path, {signal:controller.signal});
         if (!response.ok) throw Error("HTTP " + response.status);
         const value = validate(await response.json());
-        if (warmCache) saveLocations(value);
+        if (warmCache) saveMapData(value);
         return value;
     } catch (firstError) {
         clearTimeout(timer);
@@ -1014,6 +1017,11 @@ async function YI(path) {
             finally { clearTimeout(cacheTimer); }
             if (translation) {
                 window.reportAppError?.("map-recovery", Error(detail() + " original-labels"));
+                const hint = document.getElementById?.("mapLanguage");
+                if (hint) {
+                    hint.hidden = false;
+                    hint.querySelector("button").onclick = () => { hint.hidden = true; };
+                }
                 return Object.create(null);
             }
         }
@@ -1030,11 +1038,12 @@ async function YI(path) {
                     else if (request.response === null) reject(Error("数据格式错误"));
                     else resolve(request.response);
                 };
+                request.onabort = () => reject(new DOMException("地图重试已中止", "AbortError"));
                 request.onerror = () => reject(Error("网络请求失败"));
                 request.ontimeout = () => reject(Error("请求超时"));
                 request.send();
             }));
-            if (locations) saveLocations(value);
+            if (locations) saveMapData(value);
             window.reportAppError?.("map-recovery", Error(detail() + " retry=ok"));
             return value;
         } catch (retryError) {
@@ -1067,6 +1076,8 @@ async function startMap() {
     }
     if (nL.dataset.mapState) return;
     nL.dataset.mapState = "loading";
+    const languageHint = document.getElementById("mapLanguage");
+    if (languageHint) languageHint.hidden = true;
     window.removeEventListener("online", startMap);
     try {
         if (!mapStatus.parentNode) {

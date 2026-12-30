@@ -18,9 +18,9 @@
     }
 
     function clear() {
-        observer?.disconnect();
+        if (observer) observer.disconnect();
         observer = null;
-        panel?.remove();
+        if (panel) panel.remove();
         panel = previous = null;
         root.classList.remove("with-studio");
     }
@@ -80,7 +80,7 @@
     refresh();
     window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
     document.addEventListener("visibilitychange", () => {
-        if (document.hidden) observer?.disconnect();
+        if (document.hidden) { if (observer) observer.disconnect(); }
         else {
             if (observer && panel) observer.observe(panel);
             refresh();

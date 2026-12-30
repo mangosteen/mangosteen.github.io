@@ -3,6 +3,25 @@
     if (location.origin !== "https://mangosteen.github.io") return;
     var seen = Object.create(null), count = 0, voiceCount = 0;
 
+    // Reserve one terminal report per accepted start within the same 20-event budget.
+    var pendingVoice = Object.create(null);
+    function acceptVoice(name, message) {
+        var id = message.split(" ")[0];
+        if (!/^[0-9a-f]{1,8}$/.test(id)) return false;
+        if (name === "start") {
+            if (voiceCount > 18 || pendingVoice[id]) return false;
+            pendingVoice[id] = true;
+            voiceCount += 2;
+        } else if (!pendingVoice[id]) return false;
+        else if (name === "timeout") {
+            if (voiceCount >= 20) return false;
+            voiceCount++;
+        } else if (name === "first-result" || name === "failed" || name === "stopped") {
+            delete pendingVoice[id];
+        } else return false;
+        return true;
+    }
+
     // Store only public routes or a known site label, never a URL or search query.
     var sections = ["/", "/voice/", "/map/", "/cheats/", "/guides/", "/rankings/", "/save-editor/"];
     var guides = [
@@ -111,7 +130,7 @@
     function report(kind, error, event) {
         try {
             var voice = kind === "voice-startup";
-            if ((voice ? voiceCount : count) >= 20 || navigator.onLine === false) return;
+            if ((!voice && count >= 20) || navigator.onLine === false) return;
             var name = clean(error && error.name).slice(0, 60);
             var message = clean(error && error.message || error);
             if (!name) name = (message.match(/\b\w+Error\b/) || [""])[0];
@@ -123,11 +142,13 @@
                     (event && String(event.filename).indexOf(location.origin + "/") === 0)
                         ? "site-frame" : "unknown";
                 if (origin === "extension") message = "外部扩展脚本异常";
+                if (kind === "rejection" && name === "AbortError")
+                    message = "hidden=" + !!document.hidden + " " + message;
                 message = ("origin=" + origin + " " + message).slice(0, 200);
             }
             var ua = navigator.userAgent;
             var os = ua.match(/(?:Android|Windows NT|Mac OS X|CPU OS|iPhone OS) [\d._]+/);
-            var browser = ua.match(/(?:HeyTapBrowser|GSA|Quark|UCBrowser|EdgA|EdgiOS|Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
+            var browser = ua.match(/(?:MiuiBrowser|MicroMessenger|SamsungBrowser|HeyTapBrowser|GSA|Quark|UCBrowser|EdgA|EdgiOS|Firefox|Edg|CriOS|FxiOS)\/[\d.]+/) ||
                 ua.match(/(?:Chrome|Version)\/[\d.]+/);
             if (/BytedanceWebview/i.test(ua)) browser = ["BytedanceWebview"];
             var frames = String(error && error.stack || "")
@@ -140,9 +161,9 @@
             var source = frames.slice(0, 4).join(" ").slice(0, 160);
             var key = JSON.stringify([kind, name, message, source]);
             if (seen[key]) return;
+            if (voice && !acceptVoice(name, message)) return;
             seen[key] = true;
-            if (voice) voiceCount++;
-            else count++;
+            if (!voice) count++;
             var data = {
                 kind:kind, name:name, message:message, source:source,
                 page:location.pathname.slice(0, 100), build:currentBuild(),
