@@ -8,6 +8,7 @@
 
 const CACHE = `map:${self.registration.scope}`; // PR previews live under the same origin; keep them apart
 const LOCATIONS = new URL("data/locations.json", self.registration.scope);
+const PLACES = new URL("data/places.json", self.registration.scope);
 const FRESH_FIRST = /\/(data\/[^/]+\.json)?$|\.html$/; // the page itself and the data it loads
 
 self.addEventListener("install", (e) => {
@@ -21,8 +22,8 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith("/sw.js")) return;
   const p = url.pathname;
   if (p.endsWith("/studio.json")) return;
-  if (p === LOCATIONS.pathname) {
-    e.respondWith(locationsResponse(e));
+  if (p === LOCATIONS.pathname || p === PLACES.pathname) {
+    e.respondWith(locationsResponse(e, p === PLACES.pathname ? PLACES.href : LOCATIONS.href));
     return;
   }
   e.respondWith(
@@ -32,8 +33,7 @@ self.addEventListener("fetch", (e) => {
 
 // The large location list can render immediately from the last valid response.
 // A timed-out, truncated, or error response must never evict it.
-function locationsResponse(event) {
-  const key = LOCATIONS.href;
+function locationsResponse(event, key = LOCATIONS.href) {
   const cache = caches.open(CACHE).catch(() => null);
   async function checked(response) {
     if (!response || !response.ok) throw Error("Location data unavailable");

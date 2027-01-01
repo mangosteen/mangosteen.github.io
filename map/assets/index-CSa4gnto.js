@@ -959,7 +959,7 @@ async function YI(path) {
     const started = performance.now();
     const translation = path === HI;
     const timer = setTimeout(() => controller.abort(), translation ? 8000 : 20000);
-    const locations = path === "data/locations.json";
+    const locations = path === "data/locations.json" || path === "data/places.json";
     function validate(value) {
         if (translation) {
             const rows = value && typeof value === "object" && !Array.isArray(value) && Object.values(value);
@@ -1100,7 +1100,9 @@ async function startMap() {
         const notice = document.createElement("span");
         notice.className = "load-error";
         notice.setAttribute("role", "alert");
-        notice.textContent = "地图数据加载失败，请检查网络后重试。";
+        notice.textContent = error?.message?.startsWith("地图 places.json ")
+            ? "地图地点数据加载失败。请检查网络后重新加载地图。"
+            : "地图数据加载失败，请检查网络后重试。";
         const retry = document.createElement("button");
         retry.textContent = "重新加载地图";
         retry.onclick = startMap;

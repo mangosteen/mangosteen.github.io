@@ -123,6 +123,32 @@ async function unpack(root, archive, manifest) {
         }
     }
 }
+async function policeManifest(signal) {
+    const request = new AbortController();
+    const pause = () => request.abort();
+    signal.addEventListener("abort", pause, {once:true});
+    const timer = setTimeout(pause, 15000);
+    try {
+        if (signal.aborted) pause();
+        const response = await fetch("./police.json", {signal:request.signal});
+        if (!response.ok) throw Error("HTTP " + response.status);
+        const manifest = await response.json();
+        if (!manifest?.version || !Array.isArray(manifest.files) || !manifest.files.length)
+            throw new SyntaxError();
+        return manifest;
+    } catch (error) {
+        if (signal.aborted) throw error;
+        const reason = request.signal.aborted ? "加载超时" : error.name === "SyntaxError"
+            ? "格式异常" : responseError(error);
+        throw Error("警用包清单" + reason + "，请检查网络并重新打开字幕页面后重试。");
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", pause);
+    }
+    function responseError(error) {
+        return /^HTTP [0-9]{3}$/.test(error.message) ? "请求失败（" + error.message + "）" : "加载失败";
+    }
+}
 const context = {stage:"lock"};
 self.onmessage = async ({data}) => {
     if ("busy" in data) { busy = data.busy; return; }
@@ -134,7 +160,8 @@ self.onmessage = async ({data}) => {
     try {
         await navigator.locks.request("install-police", {ifAvailable:true}, async lock => {
             if (!lock) throw Error("另一个页面正在管理警用包");
-            const manifest = await (await fetch("./police.json", {signal:controller.signal})).json();
+            const manifest = await policeManifest(controller.signal);
+            checkPause();
             context.stage = "getDirectory";
             const root = await packDirectory();
             context.stage = "read state";

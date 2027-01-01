@@ -1,5 +1,5 @@
 importScripts("engine.js");
-const workerBuild = "7563607983";
+const workerBuild = "7a4ab97856";
 let engine, session, pcmPointer, capacity = 0;
 const engineHash = "b875097bcbeb86e08198045f41e5ed35e33c5329971a72a0afaf5318566d6fad";
 
@@ -92,15 +92,21 @@ async function recoverReads(fs, files, recovery) {
             const blockStart = Math.floor(position / block) * block;
             start = Math.min(Math.max(0, position - block / 2), blockStart, file.size - block);
             bytes = await load(start, start + block);
-            if (bytes && start + block < file.size) {
+            if (!bytes) {
+                // A smaller window can still cover the fault when a large slice fails.
+                const size = block / 8;
+                start = Math.min(Math.max(0, position - size / 2), file.size - size);
+                bytes = await load(start, start + size);
+                method = "small-" + method;
+            } else if (start + block < file.size) {
                 const firstMethod = method;
                 tail = await load(start + block, Math.min(file.size, start + 2 * block));
                 method = firstMethod + "+" + method;
             }
             // Re-read older trouble spots from this snapshot, never reuse stale bytes.
             for (const at of (recovery.recent || []).slice(0, 2)) {
-                if (!bytes || at < 0 || at >= file.size) continue;
-                if (at >= start && at < start + bytes.length + (tail?.length || 0)) continue;
+                if (at < 0 || at >= file.size) continue;
+                if (bytes && at >= start && at < start + bytes.length + (tail?.length || 0)) continue;
                 const offset = Math.min(Math.max(0, at - block / 2), file.size - block);
                 const primaryMethod = method;
                 const data = await load(offset, offset + block);

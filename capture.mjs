@@ -28,9 +28,10 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         onStage(stage, ctx.state);
     }
     const ctx = new AudioContext();
-    let stream, worker, node, watchdog;
+    let stream, worker, node, watchdog, workletAt, cancelWorklet;
     function close() {
         clearInterval(watchdog);
+        cancelWorklet?.();
         node?.disconnect();
         stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
         worker?.terminate();
@@ -72,7 +73,22 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
         await resumeAudio(ctx, signal);
         if (signal.aborted) return;
         enter("worklet");
-        await ctx.audioWorklet.addModule("./capture-worklet.js");
+        if (signal.aborted) return;
+        workletAt = performance.now();
+        let workletTimer;
+        try {
+            await Promise.race([
+                ctx.audioWorklet.addModule("./capture-worklet.js"),
+                new Promise((resolve, reject) => {
+                    cancelWorklet = resolve;
+                    workletTimer = setTimeout(() => reject(new DOMException(
+                        "采样模块加载超时", "TimeoutError")), 15000);
+                })
+            ]);
+        } finally {
+            cancelWorklet = undefined;
+            clearTimeout(workletTimer);
+        }
         const channels = Math.max(1, Math.min(2, input.channelCount || 1));
         if (signal.aborted) return;
         enter("engine");
@@ -176,6 +192,15 @@ export async function capture(readFiles, libraries, signal, onResult, onError, p
     } catch (error) {
         const state = ctx.state;
         close();
+        if (stage === "worklet" && !signal.aborted) {
+            const failure = Error(error.name === "TimeoutError" ? "麦克风采样模块加载超时"
+                : error.name === "AbortError" ? "麦克风采样模块加载中断" : "无法加载麦克风采样模块");
+            failure.name = ["TimeoutError", "AbortError"].includes(error.name) ? error.name : "WorkletError";
+            failure.workletFailure = true;
+            failure.audioDetail = " stage=worklet state=" + state
+                + " ms=" + Math.round(performance.now() - workletAt);
+            throw failure;
+        }
         if (error.name === "AbortError" && !error.audioPaused && !error.inputDisconnected && !signal.aborted) {
             const failure = new DOMException("识别启动中止（" + stage + "）", "AbortError");
             failure.audioDetail = " state=" + state + " stage=" + stage;
